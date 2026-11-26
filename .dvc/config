@@ -4,3 +4,4 @@
     url = ../.dvc_storage
 ['remote "azure_storage"']
     url = azure://churnguard-models/dvc
+    account_name = kkboxdvc2026

@@ -15,8 +15,8 @@ Ngày lập: 04/11/2026. Đây là **kế hoạch thực hiện**, không phải
 
 ```mermaid
 flowchart LR
-  HF[KKBox trên Hugging Face\n32 Parquet] --> B[Azure Blob Storage\nraw + DVC remote]
-  B --> V[Azure Linux VM\nSpark ETL + train + runner]
+  HF[KKBox trên Hugging Face\n32 Parquet] --> V[Azure Linux VM + local disk\ndownload + Spark ETL + train + runner]
+  V --> B[Azure Blob Storage\nDVC remote sau khi push]
   V --> P[Parquet feature snapshots\n31/01 & 28/02]
   P --> M[MLflow Registry]
   P --> F[Feast online store]
@@ -26,6 +26,8 @@ flowchart LR
   V --> D[Drift report]
   G[GitHub Actions] --> V
 ```
+
+Sơ đồ trên mô tả đường đi theo **mã hiện có và bước DVC remote dự kiến**: downloader lấy file từ Hugging Face vào disk của VM; Spark đọc từ disk đó. Workflow full hiện chưa tự gọi `dvc push`, nên chỉ vẽ Blob là nơi lưu bản version sau khi cấu hình remote và chạy push thật. Spark chạy local mode trên một VM, chưa phải cụm Spark phân tán.
 
 **Phân loại dịch vụ:** Azure VM và managed disk = IaaS; Azure Blob = dịch vụ lưu trữ quản lý (PaaS/storage service); GitHub/GitHub Actions = SaaS. Spark, DVC, Feast, MLflow và FastAPI là **phần mềm chạy trên VM**, không tự biến thành dịch vụ Azure PaaS. Thiết kế hiện tại không có FaaS; không nhận điểm FaaS của nhánh Web nếu chưa triển khai Azure Functions. Cần ghi rõ region/SKU, loại disk, loại Blob và điểm cuối API thực tế trên sơ đồ báo cáo sau khi triển khai.
 

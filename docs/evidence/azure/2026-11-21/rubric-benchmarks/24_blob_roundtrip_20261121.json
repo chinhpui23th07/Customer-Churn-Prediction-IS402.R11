@@ -1,0 +1,35 @@
+{
+  "analysis": "azure_blob_transfer_roundtrip",
+  "started_at_utc": "2026-11-21T11:44:50.312418+00:00",
+  "finished_at_utc": "2026-11-21T11:44:51.328622+00:00",
+  "source_machine": "azure-eastasia-d4asv4",
+  "storage_account": "kkboxdvc2026",
+  "container": "churnguard-models",
+  "payload": "synthetic bytes; verified SHA-256 each trial",
+  "scope": "single-worker HTTPS to/from memory; disk writes excluded",
+  "trials": [
+    {
+      "bytes": 16777216,
+      "upload_seconds": 0.15936112199983654,
+      "download_seconds": 0.15636961700010943,
+      "upload_MBps": 105.27797363284884,
+      "download_MBps": 107.29204510354629
+    },
+    {
+      "bytes": 16777216,
+      "upload_seconds": 0.12587359099984496,
+      "download_seconds": 0.15702117000000726,
+      "upload_MBps": 133.28622681481028,
+      "download_MBps": 106.84684109791834
+    },
+    {
+      "bytes": 16777216,
+      "upload_seconds": 0.22930307399997218,
+      "download_seconds": 0.1291497930001242,
+      "upload_MBps": 73.1661190028444,
+      "download_MBps": 129.90509400184533
+    }
+  ],
+  "median_upload_MBps": 105.27797363284884,
+  "median_download_MBps": 107.29204510354629
+}

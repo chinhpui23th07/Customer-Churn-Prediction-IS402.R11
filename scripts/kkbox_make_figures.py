@@ -149,14 +149,15 @@ def figure_pr_curve(report: dict, pilot: bool) -> str:
 
 
 def validate(audit: dict, model: dict, drift: dict, allow_pilot: bool) -> bool:
-    modes = {model.get("mode"), drift.get("mode")}
-    if len(modes) != 1:
-        raise ValueError("Model and drift modes differ")
-    pilot = model.get("mode") == "pilot"
+    model_mode = model.get("mode")
+    expected_data_mode = {"pilot": "pilot", "full": "full_cohort"}.get(model_mode)
+    if expected_data_mode is None:
+        raise ValueError("Unknown report mode")
+    if drift.get("mode") != expected_data_mode or audit.get("status") != expected_data_mode:
+        raise ValueError("Model, ETL and drift modes differ")
+    pilot = model_mode == "pilot"
     if pilot and not allow_pilot:
         raise ValueError("Pilot reports cannot be rendered as final figures; use --allow-pilot only for layout QA")
-    if not pilot and model.get("mode") != "full":
-        raise ValueError("Unknown report mode")
     if len({audit.get("source_revision_sha"), model.get("source_revision_sha"),
             drift.get("source_revision_sha")}) != 1:
         raise ValueError("Source revisions differ")

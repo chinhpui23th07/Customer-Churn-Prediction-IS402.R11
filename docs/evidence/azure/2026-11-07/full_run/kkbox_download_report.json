@@ -1,0 +1,201 @@
+{
+  "dataset": "vaibhavkhurana/subscriber-retention-intelligence",
+  "revision_sha": "a0f48c28e392e9a60d4d6fc62f1bbf3d848277d3",
+  "scope": "full",
+  "file_count": 32,
+  "bytes": 7522254856,
+  "files": [
+    {
+      "path": "churn_label/window=2017-02/data.parquet",
+      "bytes": 7948492,
+      "sha256": "5337e9c36840f9dfba6034aea7771178081880944508ab8cec6d2963b5e57ef7",
+      "status": "downloaded"
+    },
+    {
+      "path": "churn_label/window=2017-03/data.parquet",
+      "bytes": 7772330,
+      "sha256": "3c1dedfdb821855dea176c090723cf853470d606d071462ad91fd58846259ade",
+      "status": "downloaded"
+    },
+    {
+      "path": "listening_day/source_version=v1/activity_month=201501/data.parquet",
+      "bytes": 219321493,
+      "sha256": "0a1b8159831c2fc0d6fef1e1c544349b452a6d5ffd3abb8f1120d87759979e62",
+      "status": "downloaded"
+    },
+    {
+      "path": "listening_day/source_version=v1/activity_month=201502/data.parquet",
+      "bytes": 194508338,
+      "sha256": "60625f144ef4252679043aee7b95392ec75f034c7553aa7bde4b65de3b0040f2",
+      "status": "downloaded"
+    },
+    {
+      "path": "listening_day/source_version=v1/activity_month=201503/data.parquet",
+      "bytes": 225119885,
+      "sha256": "9f5ccb8b5c1b3aef0d43882eda0174a3b81d0ffe135416f06bb7c822810af9fc",
+      "status": "downloaded"
+    },
+    {
+      "path": "listening_day/source_version=v1/activity_month=201504/data.parquet",
+      "bytes": 223061048,
+      "sha256": "df7e58c29a870afeb9abde727a74af4f207b42dd422af9a2058a9d3fa4b4fb46",
+      "status": "downloaded"
+    },
+    {
+      "path": "listening_day/source_version=v1/activity_month=201505/data.parquet",
+      "bytes": 227081756,
+      "sha256": "42fee238f19b0d387285ecd5d1a9e1a598940c37fad40d5fa3479e5d78398f8f",
+      "status": "downloaded"
+    },
+    {
+      "path": "listening_day/source_version=v1/activity_month=201506/data.parquet",
+      "bytes": 222629397,
+      "sha256": "29cdac426699fff77f96142c5be6ceb82ec88f6081431246da73c74741bbaa83",
+      "status": "downloaded"
+    },
+    {
+      "path": "listening_day/source_version=v1/activity_month=201507/data.parquet",
+      "bytes": 225542443,
+      "sha256": "3988a7cfb8dc0da3ab37aa70d97da3771e669935d4ad374eb8b0f4f08142974e",
+      "status": "downloaded"
+    },
+    {
+      "path": "listening_day/source_version=v1/activity_month=201508/data.parquet",
+      "bytes": 229302414,
+      "sha256": "e775182e7ebece1af653c3ca8eb0971c164a2fa1d8e6a85b7072b2fc3572644d",
+      "status": "downloaded"
+    },
+    {
+      "path": "listening_day/source_version=v1/activity_month=201509/data.parquet",
+      "bytes": 231595797,
+      "sha256": "2f7dd2fdd0ab279db2b7357b714d79aae2683fb8b4cd9a03bd461f897a95dd20",
+      "status": "downloaded"
+    },
+    {
+      "path": "listening_day/source_version=v1/activity_month=201510/data.parquet",
+      "bytes": 246256348,
+      "sha256": "bbb6602bcaabc0d7f1618a44b959136a37714f630b69aba5c6a73a6d84a19723",
+      "status": "downloaded"
+    },
+    {
+      "path": "listening_day/source_version=v1/activity_month=201511/data.parquet",
+      "bytes": 244786832,
+      "sha256": "5c624b32692fb649ff121e928433cd2d438001c574b580eeda486c023003cc47",
+      "status": "downloaded"
+    },
+    {
+      "path": "listening_day/source_version=v1/activity_month=201512/data.parquet",
+      "bytes": 255700297,
+      "sha256": "1b4d3d801f73af697dec60838fbaf5abfac484801cae0216a41bcae2eccbd985",
+      "status": "downloaded"
+    },
+    {
+      "path": "listening_day/source_version=v1/activity_month=201601/data.parquet",
+      "bytes": 257060468,
+      "sha256": "fa0bd9be6f7cf77c1e11140babe2eb2ff8dcbbaee3e338e310a207807abc04c2",
+      "status": "downloaded"
+    },
+    {
+      "path": "listening_day/source_version=v1/activity_month=201602/data.parquet",
+      "bytes": 236796383,
+      "sha256": "c850f8fec4071b0a6ee717e141fa6e948c8deaeba0fd50ff09633da3b01aef0c",
+      "status": "downloaded"
+    },
+    {
+      "path": "listening_day/source_version=v1/activity_month=201603/data.parquet",
+      "bytes": 272140863,
+      "sha256": "d2881d933b492674c574c4233fea62c347aafc10106167466b31f541d7a2c5d6",
+      "status": "downloaded"
+    },
+    {
+      "path": "listening_day/source_version=v1/activity_month=201604/data.parquet",
+      "bytes": 270450342,
+      "sha256": "06a543ce4e4d9d55fd12aa92e02b2a396a36a365428c5a711577bd3f1fae993b",
+      "status": "downloaded"
+    },
+    {
+      "path": "listening_day/source_version=v1/activity_month=201605/data.parquet",
+      "bytes": 281114838,
+      "sha256": "f0e960c2cbb3c43e22d80f3780822d5136ab549fcb525e5f8e063ca498d9b84b",
+      "status": "downloaded"
+    },
+    {
+      "path": "listening_day/source_version=v1/activity_month=201606/data.parquet",
+      "bytes": 275601451,
+      "sha256": "bd7c097d696c3e00a5f4f096d24d83cdbb7f10202b31ec89beadecbf1149526e",
+      "status": "downloaded"
+    },
+    {
+      "path": "listening_day/source_version=v1/activity_month=201607/data.parquet",
+      "bytes": 284043570,
+      "sha256": "4c4bca2a7db137684c8bd71f46a037863f62dde80a95692aedfb8058ac5e5bad",
+      "status": "downloaded"
+    },
+    {
+      "path": "listening_day/source_version=v1/activity_month=201608/data.parquet",
+      "bytes": 286482307,
+      "sha256": "46023675a1f353b0e1dec9f1e92982a2efb377c73d6b1d9c739c650883cab266",
+      "status": "downloaded"
+    },
+    {
+      "path": "listening_day/source_version=v1/activity_month=201609/data.parquet",
+      "bytes": 280232857,
+      "sha256": "fc4f72cc29f4c7055f525d681593fab60823734304defd5ca3e130c5448cad59",
+      "status": "downloaded"
+    },
+    {
+      "path": "listening_day/source_version=v1/activity_month=201610/data.parquet",
+      "bytes": 299003652,
+      "sha256": "3e3aaac9f8e19dadfd2038a5424d493c8dc076272c1c9685872e14d3c894ab41",
+      "status": "downloaded"
+    },
+    {
+      "path": "listening_day/source_version=v1/activity_month=201611/data.parquet",
+      "bytes": 297613816,
+      "sha256": "f20128c21257d948f126b81fefb47e2000d8432d3004c73b52b3068f374f3591",
+      "status": "downloaded"
+    },
+    {
+      "path": "listening_day/source_version=v1/activity_month=201612/data.parquet",
+      "bytes": 308062110,
+      "sha256": "70e614df6891939ad7f70a12bb3cc3e3cd379268b681f2dccb4bc0df9fdf866d",
+      "status": "downloaded"
+    },
+    {
+      "path": "listening_day/source_version=v1/activity_month=201701/data.parquet",
+      "bytes": 304662028,
+      "sha256": "08ba4b36aa48504d1e71faa6788747ef306d22661f4b7b1e1ddff9aeb8550dc0",
+      "status": "downloaded"
+    },
+    {
+      "path": "listening_day/source_version=v1/activity_month=201702/data.parquet",
+      "bytes": 272911990,
+      "sha256": "f056a6e29abf4407dfff3b22a5f26173e0f3c149d46c917189582d58990fbc2e",
+      "status": "downloaded"
+    },
+    {
+      "path": "listening_day/source_version=v2/activity_month=201703/data.parquet",
+      "bytes": 311404828,
+      "sha256": "cae064a6cdfdf0e592310649ce3e0899e5d5a1755ca5ec4be363ffc2bff7b53d",
+      "status": "downloaded"
+    },
+    {
+      "path": "member/data.parquet",
+      "bytes": 60491935,
+      "sha256": "7ce4eadd96ff9bd6ef41b193b7bee33e05da3ffc0a9323ffeb4664e65447f920",
+      "status": "downloaded"
+    },
+    {
+      "path": "subscription_transaction/part=0/data.parquet",
+      "bytes": 231872827,
+      "sha256": "7fb5de9ab4833f4ce2cfc7e924a67648a1353b14d2cc86166be75e32b900f64a",
+      "status": "downloaded"
+    },
+    {
+      "path": "subscription_transaction/part=1/data.parquet",
+      "bytes": 231681721,
+      "sha256": "d59d5a428f13114bde65fff4b62008ca74cc4e9d343e38c8d169e9cf2c223e9b",
+      "status": "downloaded"
+    }
+  ]
+}

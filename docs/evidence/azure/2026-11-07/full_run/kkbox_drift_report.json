@@ -1,0 +1,151 @@
+{
+  "analysis": "historical_feature_replay",
+  "mode": "full_cohort",
+  "feature_version": "kkbox-v1",
+  "source_revision_sha": "a0f48c28e392e9a60d4d6fc62f1bbf3d848277d3",
+  "reference_period": "2017-02",
+  "current_period": "2017-03",
+  "reference_rows_sampled": 100000,
+  "current_rows_sampled": 100000,
+  "sample_cap_per_period": 100000,
+  "flag_rule": "PSI >= 0.2 or absolute missing-rate delta >= 0.05",
+  "flagged_features": [
+    "txn_count_30d",
+    "paid_amount_30d"
+  ],
+  "features": {
+    "txn_count_30d": {
+      "reference_non_null": 100000,
+      "current_non_null": 100000,
+      "reference_missing_rate": 0.0,
+      "current_missing_rate": 0.0,
+      "missing_rate_delta": 0.0,
+      "psi": 0.512958,
+      "ks_statistic": 0.18705,
+      "ks_p_value": 0.0,
+      "drift_flag": true
+    },
+    "paid_amount_30d": {
+      "reference_non_null": 100000,
+      "current_non_null": 100000,
+      "reference_missing_rate": 0.0,
+      "current_missing_rate": 0.0,
+      "missing_rate_delta": 0.0,
+      "psi": 0.267032,
+      "ks_statistic": 0.19117,
+      "ks_p_value": 0.0,
+      "drift_flag": true
+    },
+    "cancel_count_90d": {
+      "reference_non_null": 100000,
+      "current_non_null": 100000,
+      "reference_missing_rate": 0.0,
+      "current_missing_rate": 0.0,
+      "missing_rate_delta": 0.0,
+      "psi": 7.9e-05,
+      "ks_statistic": 0.00122,
+      "ks_p_value": 0.9999993669267941,
+      "drift_flag": false
+    },
+    "days_since_last_txn": {
+      "reference_non_null": 99787,
+      "current_non_null": 99719,
+      "reference_missing_rate": 0.00213,
+      "current_missing_rate": 0.00281,
+      "missing_rate_delta": 0.00068,
+      "psi": 0.109419,
+      "ks_statistic": 0.093744,
+      "ks_p_value": 0.0,
+      "drift_flag": false
+    },
+    "last_auto_renew": {
+      "reference_non_null": 99787,
+      "current_non_null": 99719,
+      "reference_missing_rate": 0.00213,
+      "current_missing_rate": 0.00281,
+      "missing_rate_delta": 0.00068,
+      "psi": 7.1e-05,
+      "ks_statistic": 0.002684,
+      "ks_p_value": 0.8639550974292973,
+      "drift_flag": false
+    },
+    "days_until_expiry": {
+      "reference_non_null": 99787,
+      "current_non_null": 99719,
+      "reference_missing_rate": 0.00213,
+      "current_missing_rate": 0.00281,
+      "missing_rate_delta": 0.00068,
+      "psi": 0.004976,
+      "ks_statistic": 0.12153,
+      "ks_p_value": 0.0,
+      "drift_flag": false
+    },
+    "active_days_30d": {
+      "reference_non_null": 100000,
+      "current_non_null": 100000,
+      "reference_missing_rate": 0.0,
+      "current_missing_rate": 0.0,
+      "missing_rate_delta": 0.0,
+      "psi": 0.001055,
+      "ks_statistic": 0.0147,
+      "ks_p_value": 8.160094231772726e-10,
+      "drift_flag": false
+    },
+    "listening_secs_30d": {
+      "reference_non_null": 100000,
+      "current_non_null": 100000,
+      "reference_missing_rate": 0.0,
+      "current_missing_rate": 0.0,
+      "missing_rate_delta": 0.0,
+      "psi": 0.002105,
+      "ks_statistic": 0.02042,
+      "ks_p_value": 1.5291996007592925e-18,
+      "drift_flag": false
+    },
+    "days_since_last_listen": {
+      "reference_non_null": 87373,
+      "current_non_null": 87610,
+      "reference_missing_rate": 0.12627,
+      "current_missing_rate": 0.1239,
+      "missing_rate_delta": -0.00237,
+      "psi": 0.010142,
+      "ks_statistic": 0.044076,
+      "ks_p_value": 2.7535574517201826e-74,
+      "drift_flag": false
+    },
+    "registration_tenure_days": {
+      "reference_non_null": 88461,
+      "current_non_null": 88600,
+      "reference_missing_rate": 0.11539,
+      "current_missing_rate": 0.114,
+      "missing_rate_delta": -0.00139,
+      "psi": 0.005085,
+      "ks_statistic": 0.020542,
+      "ks_p_value": 1.174719245083198e-16,
+      "drift_flag": false
+    },
+    "has_txn_history": {
+      "reference_non_null": 100000,
+      "current_non_null": 100000,
+      "reference_missing_rate": 0.0,
+      "current_missing_rate": 0.0,
+      "missing_rate_delta": 0.0,
+      "psi": 0.000189,
+      "ks_statistic": 0.00068,
+      "ks_p_value": 1.0,
+      "drift_flag": false
+    },
+    "has_listening_history": {
+      "reference_non_null": 100000,
+      "current_non_null": 100000,
+      "reference_missing_rate": 0.0,
+      "current_missing_rate": 0.0,
+      "missing_rate_delta": 0.0,
+      "psi": 5.1e-05,
+      "ks_statistic": 0.00237,
+      "ks_p_value": 0.9408697491719374,
+      "drift_flag": false
+    }
+  },
+  "warning": "Historical cohort comparison, not production or performance drift."
+}

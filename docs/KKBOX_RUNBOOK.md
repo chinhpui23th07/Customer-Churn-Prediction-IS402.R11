@@ -9,7 +9,18 @@
 
 ## Chạy pilot lại
 
-Trong repo, dùng Python 3.11 và môi trường riêng. Trên Ubuntu/Linux, đặt `PYTHONPATH=.` và Java 17 hoặc 21 cho Spark. Môi trường Windows cần Hadoop native để đọc cây Parquet bằng Spark; pilot ở đây đã chạy trên Ubuntu WSL.
+Trong repo, dùng Python 3.11 và môi trường riêng. Trên Ubuntu/Linux, đặt `PYTHONPATH=.` và Java 17 hoặc 21 cho Spark. Khi Python hệ thống khác phiên bản venv (VM Azure Ubuntu 24.04 có hệ thống 3.12, venv 3.11), **activate venv và trỏ Spark worker cùng phiên bản với driver** trước test hoặc `dvc repro`:
+
+```sh
+cd ~/churn
+source .venv/bin/activate
+export PYSPARK_PYTHON="$(command -v python)"
+export PYSPARK_DRIVER_PYTHON="$(command -v python)"
+export SPARK_LOCAL_IP=127.0.0.1 PYTHONPATH=.
+python --version
+```
+
+Môi trường Windows cần Hadoop native để đọc cây Parquet bằng Spark; pilot ở đây đã chạy trên Ubuntu WSL.
 
 ```sh
 python scripts/inspect_kkbox_source.py
@@ -28,6 +39,8 @@ Trên Windows, chạy `powershell -File scripts/run_kkbox_tests.ps1` để kiể
 
 Giao diện KKBox mới là `/demo` của `src.kkbox.api`, tải CSS/JS từ `/demo/assets/`. Giao diện ChurnGuard ở `src/web/` và Dockerfile gốc thuộc pipeline Kaggle cũ, không dùng làm ảnh/chứng cứ KKBox. Trang demo có ô nhập API key chỉ dành cho demo nội bộ; trước khi mở công khai cần chốt cơ chế xác thực phù hợp, không đưa khóa cố định vào JavaScript.
 
+Ba chế độ mới trong mã local (chưa coi là đã triển khai cloud cho đến khi kiểm tra HTTPS): **Nhập feature** gọi `POST /v1/predictions/manual` với đúng 12 feature KKBox, đây là kịch bản giả định và không tra cứu khách hàng; **CSV hàng loạt** gọi `POST /v1/predictions/batch` với tối đa 100 dòng `subscriber_key,as_of_date`, từng dòng tra snapshot và dự đoán; **Tra Feature Store** gọi `POST /v1/features` rồi `POST /v1/predictions` để hiện giá trị feature và kết quả. Các endpoint yêu cầu `x-api-key`, giữ `subscriber_key` dạng chuỗi. Không dùng các ô Age/Gender/Support Calls của mẫu churn viễn thông vì model KKBox không được train trên các trường đó.
+
 Để tìm một ID có snapshot cho demo local, chạy `python scripts/kkbox_pick_demo_key.py --cutoff 2017-02-28` trên máy giữ dữ liệu pilot. Khi đã có full feature, thêm `--features data/kkbox_processed/features`. Chỉ dùng kết quả trong demo riêng, không commit khóa hoặc ảnh chụp hiển thị khóa. Để xem thử bố cục các hình báo cáo từ pilot, chạy `python scripts/kkbox_make_figures.py --etl-audit docs/experiments/kkbox_pilot_etl_audit.json --model-report docs/experiments/kkbox_pilot_model_report.json --drift-report docs/experiments/kkbox_pilot_drift_report.json --output-dir scratch/kkbox_figures_preview --allow-pilot`; hình có watermark và không phải bằng chứng cuối. Full train mới sẽ ghi điểm PR curve vào model report.
 
 ## Chạy toàn bộ trên Azure sau khi xác nhận chi phí
@@ -45,6 +58,10 @@ PYTHONPATH=. python -m src.kkbox.drift --require-full
 
 Lệnh ETL full từ chối chạy nếu thiếu file hoặc đường dẫn/byte/số dòng/schema không khớp manifest. Chỉ `--mode full` mới đăng ký model MLflow và gán alias `champion`. Các stage DVC tương ứng là `kkbox_download_full`, `kkbox_etl_full`, `kkbox_train_full`, `kkbox_feast_full`, `kkbox_drift_full`; pipeline Kaggle legacy vẫn còn trong cùng `dvc.yaml`, vì vậy gọi stage KKBox cụ thể khi chạy.
 
+### Xem Spark Web UI trên VM
+
+Lệnh ETL chạy trong terminal/tmux nhưng Spark 3.5.7 mặc định vẫn mở Web UI ở port **4040** trong lúc ứng dụng còn chạy. Cấu hình `spark.ui.showConsoleProgress=false` chỉ tắt progress bar của terminal, không tắt Web UI. Trên Windows mở **PowerShell thứ hai** (giữ SSH/tmux ETL đang chạy), tạo SSH tunnel `ssh -N -i "C:\Users\Admin\Downloads\east_key.pem" -L 4040:127.0.0.1:4040 azureuser@<VM_PUBLIC_IP>`, rồi mở `http://127.0.0.1:4040` trên trình duyệt local. Nếu không mở được, trên VM kiểm tra port thực tế bằng `ss -ltn | grep ':404'` (Spark có thể chọn 4041). Không mở NSG inbound port 4040 ra Internet. Chụp các tab **Jobs, Stages, SQL, Executors** khi job còn chạy; UI mặc định biến mất khi ứng dụng kết thúc nếu chưa bật Spark event log/History Server. [Spark 3.5.7 monitoring](https://spark.apache.org/docs/3.5.7/monitoring.html).
+
 API full lấy model từ alias MLflow `KKBoxChurn@champion`, cùng ngưỡng dự đoán/rủi ro được gắn vào model version. Sau khi đổi alias để rollback, gọi `POST /v1/model/reload` với `x-api-key` để nạp phiên bản mới. Endpoint này không xuất hiện trong Swagger công khai.
 
 Sau full run cần lưu: DVC lock/remote Azure Blob, SHA/byte của 32 file, số dòng trước/sau ETL, thời gian và cấu hình máy, metrics test tháng 03, phiên bản model, Feast online lookup, URL API/Web trên Azure, latency/đọc ghi, so sánh với local và chi phí thực tế. Không đưa Parquet nguồn hay bản ghi khách hàng vào GitHub.
@@ -54,6 +71,6 @@ Sau full run cần lưu: DVC lock/remote Azure Blob, SHA/byte của 32 file, s�
 - `verify_source` so từng đường dẫn, byte, số dòng và schema footer Parquet với manifest trước khi tạo Spark session; pilot 6 file hiện khớp. `download_kkbox.py` ghi SHA-256 cho cả file mới tải và file đã có.
 - `src/kkbox/drift.py` so sánh 12 feature ở tháng 02 và 03 bằng PSI, KS và tỷ lệ thiếu. Báo cáo pilot ở `docs/experiments/kkbox_pilot_drift_report.json` chỉ kiểm tra đường chạy; không suy ra drift production hay chất lượng model.
 - `.github/workflows/kkbox_ci.yml` chạy test KKBox và kiểm tra DAG DVC trên GitHub Actions khi push nhánh feature hoặc mở PR. Workflow này dùng dữ liệu tổng hợp trong test, không tải dataset.
-- `.github/workflows/kkbox_full_runner.yml` chỉ chạy khi chủ dự án chọn `execute_full=true` bằng tay và có runner Linux mang label `kkbox`; mặc định không chạy. Runner cần ít nhất 30 GiB trống. Workflow dùng `requirements-kkbox.txt`, chạy DVC full và chỉ upload báo cáo tổng hợp cùng `dvc.lock`; chưa có runner thật hoặc bằng chứng chạy full.
+- `.github/workflows/kkbox_full_runner.yml` chỉ chạy khi chủ dự án chọn `execute_full=true` bằng tay và có runner Linux mang label `kkbox`; mặc định không chạy. Runner cần ít nhất 30 GiB trống. Workflow dùng `requirements-kkbox-azure.txt`, chạy DVC full và chỉ upload báo cáo tổng hợp cùng `dvc.lock`; chưa tự `dvc push`, chưa có runner thật hoặc bằng chứng chạy full.
 - Test Spark trên Windows cần Java 17 và socket loopback Python ↔ JVM. Sandbox của phiên làm việc chặn socket với `WinError 10013`; chạy test với quyền phù hợp đã pass trong 36,83 giây. Windows Spark vẫn cần Hadoop native để đọc cây Parquet thực; ETL pilot đã chạy trên Ubuntu WSL.
 - Trước mọi thay đổi Azure, dừng để chủ dự án quyết định. Credit đã có ảnh do chủ dự án cung cấp; giá niêm yết Southeast Asia đã tra; quota Compute/SKU và self-hosted runner Azure chưa xác minh trong ngày 04/11.

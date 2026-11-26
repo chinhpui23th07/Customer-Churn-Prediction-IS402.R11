@@ -1,0 +1,24 @@
+{
+  "finished_at_utc": "2026-11-21T11:52:04.372221+00:00",
+  "measured_from": "Azure VM East Asia, HTTPS public DNS",
+  "origin": "https://kkboxchurnuit26.eastasia.cloudapp.azure.com",
+  "health": {
+    "http": 200,
+    "status": "ready",
+    "model_version": "1",
+    "mode": "full"
+  },
+  "prediction": {
+    "http": 200,
+    "as_of_date": "2017-02-28",
+    "prediction": 0,
+    "churn_probability": 0.040054,
+    "model_version": "1",
+    "feature_version": "kkbox-v1",
+    "prediction_mode": "historical_replay"
+  },
+  "missing_snapshot": {
+    "http": 404,
+    "detail": "No feature snapshot for this ID and cutoff"
+  }
+}

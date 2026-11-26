@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 510" role="img" aria-label="KKBox validation model comparison">
+<title>KKBox validation model comparison</title>
+<rect x="0" y="0" width="760" height="510" rx="0" fill="#0d1829" stroke="none"/>
+<text x="40" y="55" fill="#eaf3fb" font-size="20" font-weight="700" text-anchor="start" font-family="Segoe UI,Arial,sans-serif">SO SÁNH MODEL / VALIDATION THÁNG 02</text>
+<text x="40" y="83" fill="#9ab4c5" font-size="13" font-weight="400" text-anchor="start" font-family="Segoe UI,Arial,sans-serif">PR-AUC · chọn model trước khi xem final test tháng 03</text>
+<text x="40" y="135" fill="#eaf3fb" font-size="16" font-weight="600" text-anchor="start" font-family="Segoe UI,Arial,sans-serif">Xgboost</text>
+<rect x="40" y="151" width="610" height="23" rx="7" fill="#25394d" stroke="none"/>
+<rect x="40" y="151" width="341.21326" height="23" rx="7" fill="#7ee0c7" stroke="none"/>
+<text x="665" y="170" fill="#eaf3fb" font-size="18" font-weight="700" text-anchor="start" font-family="Segoe UI,Arial,sans-serif">0.5594</text>
+<text x="40" y="239" fill="#eaf3fb" font-size="16" font-weight="600" text-anchor="start" font-family="Segoe UI,Arial,sans-serif">Logistic Regression</text>
+<rect x="40" y="255" width="610" height="23" rx="7" fill="#25394d" stroke="none"/>
+<rect x="40" y="255" width="237.87316" height="23" rx="7" fill="#6788d8" stroke="none"/>
+<text x="665" y="274" fill="#eaf3fb" font-size="18" font-weight="700" text-anchor="start" font-family="Segoe UI,Arial,sans-serif">0.3900</text>
+<text x="40" y="387" fill="#8ddfca" font-size="12" font-weight="700" text-anchor="start" font-family="Segoe UI,Arial,sans-serif">CHAMPION</text>
+<text x="40" y="416" fill="#eaf3fb" font-size="22" font-weight="700" text-anchor="start" font-family="Segoe UI,Arial,sans-serif">Xgboost</text>
+<text x="40" y="455" fill="#9ab4c5" font-size="12" font-weight="400" text-anchor="start" font-family="Segoe UI,Arial,sans-serif">Model version: 1</text>
+</svg>

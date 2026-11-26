@@ -39,3 +39,17 @@ def test_pr_curve_and_baseline_are_derived_from_predictions():
     assert result["positive_rate"] == 0.5
     assert result["precision"] == 1
     assert result["recall"] == 1
+
+
+def test_full_model_matches_full_cohort_etl_and_drift():
+    audit = load("kkbox_pilot_etl_audit.json")
+    model = load("kkbox_pilot_model_report.json")
+    drift = load("kkbox_pilot_drift_report.json")
+    audit.update(status="full_cohort", complete_source=True,
+                 input_file_count=32, input_bytes=7_522_254_856)
+    model["mode"] = "full"
+    drift["mode"] = "full_cohort"
+    assert validate(audit, model, drift, False) is False
+    drift["mode"] = "pilot"
+    with pytest.raises(ValueError, match="modes differ"):
+        validate(audit, model, drift, False)

@@ -1,0 +1,110 @@
+{
+  "analysis": "parquet_codec_and_projection_ab",
+  "scope": "full",
+  "machine": "azure-eastasia-d4asv4",
+  "platform": "Linux-7.0.0-1017-azure-x86_64-with-glibc2.39",
+  "started_at_utc": "2026-11-21T11:40:50.539340+00:00",
+  "finished_at_utc": "2026-11-21T11:40:58.141002+00:00",
+  "repeats": 3,
+  "cache": "warm or uncontrolled, reads immediately after writes; order alternated",
+  "bytes_note": "Footer compressed column sizes; not physical disk I/O counters",
+  "write_note": "Wall time to encode and write; no fsync or cold cache drop",
+  "input_files": 32,
+  "input_bytes": 89867728,
+  "rows": 1963891,
+  "stored_columns": [
+    "subscriber_key",
+    "as_of_date",
+    "snapshot_key",
+    "is_churn",
+    "txn_count_30d",
+    "paid_amount_30d",
+    "cancel_count_90d",
+    "days_since_last_txn",
+    "last_auto_renew",
+    "days_until_expiry",
+    "active_days_30d",
+    "listening_secs_30d",
+    "days_since_last_listen",
+    "registration_tenure_days",
+    "has_txn_history",
+    "has_listening_history",
+    "label_period"
+  ],
+  "projected_columns": [
+    "txn_count_30d",
+    "paid_amount_30d",
+    "cancel_count_90d",
+    "days_since_last_txn",
+    "last_auto_renew",
+    "days_until_expiry",
+    "active_days_30d",
+    "listening_secs_30d",
+    "days_since_last_listen",
+    "registration_tenure_days",
+    "has_txn_history",
+    "has_listening_history"
+  ],
+  "variants": {
+    "snappy": {
+      "write_seconds": [
+        0.96614,
+        0.96432,
+        0.963807
+      ],
+      "read_all_seconds": [
+        0.188513,
+        0.194536,
+        0.194594
+      ],
+      "read_projected_seconds": [
+        0.046304,
+        0.048206,
+        0.046284
+      ],
+      "file_bytes": [
+        94509374,
+        94509374,
+        94509374
+      ],
+      "all_column_compressed_bytes": 94475479,
+      "projected_column_compressed_bytes": 27636344,
+      "medians": {
+        "file_bytes": 94509374,
+        "write_seconds": 0.96432,
+        "read_all_seconds": 0.194536,
+        "read_projected_seconds": 0.046304
+      }
+    },
+    "zstd": {
+      "write_seconds": [
+        0.989125,
+        0.988507,
+        0.994535
+      ],
+      "read_all_seconds": [
+        0.147455,
+        0.145924,
+        0.158415
+      ],
+      "read_projected_seconds": [
+        0.044662,
+        0.043351,
+        0.045936
+      ],
+      "file_bytes": [
+        63351943,
+        63351943,
+        63351943
+      ],
+      "all_column_compressed_bytes": 63318059,
+      "projected_column_compressed_bytes": 25139136,
+      "medians": {
+        "file_bytes": 63351943,
+        "write_seconds": 0.989125,
+        "read_all_seconds": 0.147455,
+        "read_projected_seconds": 0.044662
+      }
+    }
+  }
+}

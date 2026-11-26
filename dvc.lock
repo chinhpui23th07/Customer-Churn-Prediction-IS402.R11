@@ -443,3 +443,170 @@ stages:
       hash: md5
       md5: 439734c6de8fd8d2b1ad026205931430
       size: 3366
+  kkbox_download_full:
+    cmd: python scripts/download_kkbox.py --scope full
+    deps:
+    - path: docs/experiments/kkbox_parquet_manifest.json
+      hash: md5
+      md5: 23e3d36f3e17aafa1a5ba0552df7188a
+      size: 20488
+    - path: scripts/download_kkbox.py
+      hash: md5
+      md5: b62188b47cf47a669dfeacdf775baf14
+      size: 4337
+    outs:
+    - path: data/kkbox_raw
+      hash: md5
+      md5: 35b2b6233f890ec2bf5b7f19ddb290f5.dir
+      size: 7522254856
+      nfiles: 32
+    - path: docs/experiments/kkbox_download_report.json
+      hash: md5
+      md5: 0cca3ec5838ec4bf3349c1841b97a6f2
+      size: 7611
+  kkbox_etl_full:
+    cmd: python -m src.kkbox.run_etl --sample-modulus 1
+    deps:
+    - path: data/kkbox_raw
+      hash: md5
+      md5: 35b2b6233f890ec2bf5b7f19ddb290f5.dir
+      size: 7522254856
+      nfiles: 32
+    - path: docs/experiments/kkbox_parquet_manifest.json
+      hash: md5
+      md5: 23e3d36f3e17aafa1a5ba0552df7188a
+      size: 20488
+    - path: src/kkbox/contract.py
+      hash: md5
+      md5: 694d2014c32b0c8554c222bc0f069a0c
+      size: 610
+    - path: src/kkbox/features.py
+      hash: md5
+      md5: 166f8bca03f7d2029a298142a35ed890
+      size: 4973
+    - path: src/kkbox/run_etl.py
+      hash: md5
+      md5: 05f4015e31d1c2b8d344db688cb57b11
+      size: 5995
+    outs:
+    - path: data/kkbox_processed/features
+      hash: md5
+      md5: 5f1cc0015fc075f4644350063402d8d0.dir
+      size: 90570152
+      nfiles: 66
+    - path: docs/experiments/kkbox_etl_audit.json
+      hash: md5
+      md5: 8339a3b3258af5ba49eb37696bff45fe
+      size: 628
+  kkbox_train_full:
+    cmd: python -m src.kkbox.train --mode full
+    deps:
+    - path: data/kkbox_processed/features
+      hash: md5
+      md5: 5f1cc0015fc075f4644350063402d8d0.dir
+      size: 90570152
+      nfiles: 66
+    - path: docs/experiments/kkbox_etl_audit.json
+      hash: md5
+      md5: 8339a3b3258af5ba49eb37696bff45fe
+      size: 628
+    - path: src/kkbox/contract.py
+      hash: md5
+      md5: 694d2014c32b0c8554c222bc0f069a0c
+      size: 610
+    - path: src/kkbox/train.py
+      hash: md5
+      md5: 032aba4369d159759e6cab61b8c52057
+      size: 9703
+    outs:
+    - path: data/kkbox_models/champion_model.joblib
+      hash: md5
+      md5: a7fbff5b16962ad3b5286fcf9b5e54fb
+      size: 306715
+    - path: data/kkbox_models/model_metadata.json
+      hash: md5
+      md5: 13d05dfa57d95770dc563f5340123461
+      size: 14789
+    - path: docs/experiments/kkbox_model_report.json
+      hash: md5
+      md5: 13d05dfa57d95770dc563f5340123461
+      size: 14789
+  kkbox_feast_full:
+    cmd: python -m src.kkbox.prepare_feast
+    deps:
+    - path: data/kkbox_feast/definitions.py
+      hash: md5
+      md5: bbf6e6dd19166a9ed8f585c8573aabc2
+      size: 1452
+    - path: data/kkbox_feast/feature_store.yaml
+      hash: md5
+      md5: 80d204d33c43eadfa28c6aabd40e5ed6
+      size: 152
+    - path: data/kkbox_processed/features
+      hash: md5
+      md5: 5f1cc0015fc075f4644350063402d8d0.dir
+      size: 90570152
+      nfiles: 66
+    - path: src/kkbox/prepare_feast.py
+      hash: md5
+      md5: af14833ea73e3f83f342918ef7f71333
+      size: 3916
+    outs:
+    - path: data/kkbox_feast/churn_features.parquet
+      hash: md5
+      md5: 6a6d91f5714ae0c1c9482d998e8fb028
+      size: 40868471
+    - path: docs/experiments/kkbox_feast_report.json
+      hash: md5
+      md5: f2b10fcb0efcebbe13e124c1fceb825e
+      size: 343
+  kkbox_drift_full:
+    cmd: python -m src.kkbox.drift --require-full
+    deps:
+    - path: data/kkbox_processed/features
+      hash: md5
+      md5: 5f1cc0015fc075f4644350063402d8d0.dir
+      size: 90570152
+      nfiles: 66
+    - path: docs/experiments/kkbox_etl_audit.json
+      hash: md5
+      md5: 8339a3b3258af5ba49eb37696bff45fe
+      size: 628
+    - path: src/kkbox/contract.py
+      hash: md5
+      md5: 694d2014c32b0c8554c222bc0f069a0c
+      size: 610
+    - path: src/kkbox/drift.py
+      hash: md5
+      md5: 4f1aebef922f587acc194d2a0882ee99
+      size: 5568
+    outs:
+    - path: docs/experiments/kkbox_drift_report.json
+      hash: md5
+      md5: 6697ef36eb81d0bcf8ae8067661b089d
+      size: 4525
+  kkbox_figures_full:
+    cmd: python scripts/kkbox_make_figures.py
+    deps:
+    - path: docs/experiments/kkbox_drift_report.json
+      hash: md5
+      md5: 6697ef36eb81d0bcf8ae8067661b089d
+      size: 4525
+    - path: docs/experiments/kkbox_etl_audit.json
+      hash: md5
+      md5: 8339a3b3258af5ba49eb37696bff45fe
+      size: 628
+    - path: docs/experiments/kkbox_model_report.json
+      hash: md5
+      md5: 13d05dfa57d95770dc563f5340123461
+      size: 14789
+    - path: scripts/kkbox_make_figures.py
+      hash: md5
+      md5: 6e73963cfa6d9dc604a0d88b7b1dc676
+      size: 10537
+    outs:
+    - path: reports/kkbox_figures
+      hash: md5
+      md5: 2ed46fce83e96541fa8187a6f97f6f0e.dir
+      size: 15671
+      nfiles: 4
