@@ -5,6 +5,8 @@ on:
     branches: [feat/kkbox-churn-pipeline-pilot]
     paths:
       - .github/workflows/kkbox_smoke_deploy_runner.yml
+      - src/kkbox/**
+      - deploy/kkbox/deploy_from_runner.sh
   workflow_dispatch:
     inputs:
       deploy:
