@@ -46,6 +46,12 @@ jobs:
           python -c 'import json; a=json.load(open("docs/experiments/kkbox_etl_audit.json")); assert a["status"]=="full_cohort" and a["complete_source"] and a["input_file_count"]==32'
       - name: Render report figures from full results
         run: dvc repro kkbox_figures_full
+      - name: Generate the drift dashboard and Evidently report
+        env:
+          DO_NOT_TRACK: "1"
+        run: |
+          python -m pip install -r requirements-kkbox-drift.txt
+          python -m src.kkbox.drift_web_report --require-full
       - name: Save aggregate evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -57,6 +63,8 @@ jobs:
             docs/experiments/kkbox_model_report.json
             docs/experiments/kkbox_feast_report.json
             docs/experiments/kkbox_drift_report.json
+            data/kkbox_processed/drift_web/summary.json
+            data/kkbox_processed/drift_web/evidently.html
             reports/kkbox_figures/*.svg
             dvc.lock
           if-no-files-found: warn

@@ -32,3 +32,18 @@ curl -fsS https://kkboxchurnuit26.eastasia.cloudapp.azure.com/health
 Health phải trả `status=ready`, `mode=full`, `model_version=1`. Browser mở `https://kkboxchurnuit26.eastasia.cloudapp.azure.com/demo`; Web gọi API cùng origin. Chỉ dùng mã subscriber giả danh để demo lịch sử với cutoff `2017-01-31` hoặc `2017-02-28`; không trình bày như dự đoán khách hàng hiện tại.
 
 VM deallocated sẽ ngắt API/Web; khi start lại, systemd tự khởi động service. Đĩa và một số tài nguyên mạng vẫn có thể tính phí khi VM deallocated. Kiểm tra HTTPS/health sau mỗi lần start.
+
+## Báo cáo drift
+
+Nút **Báo cáo drift** trong web dự đoán mở trang **/demo/drift**. Trang hiển thị thống kê tổng hợp của hai kỳ lịch sử, biểu đồ cho hai đặc trưng giao dịch và kết quả test tháng 3 của model ghi trong báo cáo. Nút **Mở EvidentlyAI** mở báo cáo HTML của Evidently cùng hai mẫu đầu vào.
+
+Workflow deploy tạo báo cáo từ Parquet, audit ETL và báo cáo model full đã có trên VM trước khi cập nhật dịch vụ. Workflow full cũng xuất hai tệp báo cáo trong artifact GitHub Actions.
+
+Để tạo lại báo cáo từ kết quả full có sẵn trên VM, chạy từ checkout chứa mã tạo báo cáo và các đầu ra của pipeline:
+
+    cd ~/churn
+    .venv/bin/python -m venv .venv-kkbox-drift
+    .venv-kkbox-drift/bin/python -m pip install -r requirements-kkbox-drift.txt
+    DO_NOT_TRACK=1 .venv-kkbox-drift/bin/python -m src.kkbox.drift_web_report --require-full
+
+FastAPI đọc các tệp đã tạo trong **data/kkbox_processed/drift_web**. Dùng biến môi trường **KKBOX_DRIFT_REPORT_DIR** để chỉ thư mục khác khi chạy thử.

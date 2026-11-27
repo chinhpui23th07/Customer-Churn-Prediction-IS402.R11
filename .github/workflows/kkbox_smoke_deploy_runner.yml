@@ -7,6 +7,7 @@ on:
       - .github/workflows/kkbox_smoke_deploy_runner.yml
       - src/kkbox/**
       - deploy/kkbox/deploy_from_runner.sh
+      - requirements-kkbox-drift.txt
   workflow_dispatch:
     inputs:
       deploy:
@@ -48,5 +49,12 @@ jobs:
           with urllib.request.urlopen(root + "/demo", timeout=20) as response:
               page = response.read().decode("utf-8")
           assert all(f'data-mode="{mode}"' in page for mode in ("manual", "batch", "lookup"))
+          assert 'href="/demo/drift"' in page
+          with urllib.request.urlopen(root + "/demo/drift/data", timeout=20) as response:
+              drift = json.load(response)
+          assert drift["mode"] == "full" and len(drift["features"]) == 12
+          assert drift["evaluation"]["model_version"] == status["model_version"]
+          with urllib.request.urlopen(root + "/demo/drift/evidently", timeout=20) as response:
+              assert response.headers.get_content_type() == "text/html"
           print("PUBLIC_HTTPS_READY", status)
           PY

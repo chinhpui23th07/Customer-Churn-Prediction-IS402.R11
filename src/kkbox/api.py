@@ -25,6 +25,7 @@ from src.kkbox.contract import ALLOWED_CUTOFFS, FEATURE_COLUMNS, FEATURE_VERSION
 MODEL_DIR = Path(os.getenv("KKBOX_MODEL_DIR", "data/kkbox_models"))
 FEATURE_PATH = os.getenv("KKBOX_FEATURE_PATH", "data/kkbox_processed/features/**/*.parquet")
 FEAST_REPO = os.getenv("KKBOX_FEAST_REPO", "data/kkbox_feast")
+DRIFT_REPORT_DIR = Path(os.getenv("KKBOX_DRIFT_REPORT_DIR", "data/kkbox_processed/drift_web"))
 MAX_UINT64 = 2**64 - 1
 # Physical ranges for manual scenarios; also keeps values far below the float32 limit.
 FEATURE_BOUNDS = {
@@ -213,6 +214,8 @@ SECURITY_HEADERS = {
 }
 DEMO_CSP = ("default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
             "connect-src 'self'; frame-ancestors 'none'")
+EVIDENTLY_CSP = ("sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; "
+                 "style-src 'unsafe-inline'; img-src data: blob:; font-src data:; frame-ancestors 'none'")
 RATE_LIMIT_PER_MINUTE = 60
 # shortcut: in-memory counter is per process; fine for the single uvicorn worker, use Redis if scaled out.
 _rate_window = {"minute": 0, "counts": {}}
@@ -234,7 +237,9 @@ async def protect(request: Request, call_next):
     response.headers.update(SECURITY_HEADERS)
     if request.url.path.startswith("/v1/"):
         response.headers["Cache-Control"] = "no-store"
-    if request.url.path.startswith("/demo"):  # /docs needs the Swagger CDN, so CSP stays on the demo only
+    if request.url.path == "/demo/drift/evidently":
+        response.headers["Content-Security-Policy"] = EVIDENTLY_CSP
+    elif request.url.path.startswith("/demo"):  # /docs needs the Swagger CDN, so CSP stays on the demo only
         response.headers["Content-Security-Policy"] = DEMO_CSP
     return response
 
@@ -251,6 +256,28 @@ def score(probability: float, metadata: dict) -> tuple[int, str]:
 @app.get("/demo", include_in_schema=False)
 def demo():
     return FileResponse(WEB_DIR / "index.html")
+
+
+@app.get("/demo/drift", include_in_schema=False)
+def drift_page():
+    return FileResponse(WEB_DIR / "drift.html")
+
+
+def drift_artifact(filename: str, media_type: str) -> FileResponse:
+    path = DRIFT_REPORT_DIR / filename
+    if not path.is_file():
+        raise HTTPException(status_code=503, detail="Drift report has not been generated")
+    return FileResponse(path, media_type=media_type, headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/demo/drift/data", include_in_schema=False)
+def drift_data():
+    return drift_artifact("summary.json", "application/json")
+
+
+@app.get("/demo/drift/evidently", include_in_schema=False)
+def evidently_report():
+    return drift_artifact("evidently.html", "text/html")
 
 
 @app.get("/health")

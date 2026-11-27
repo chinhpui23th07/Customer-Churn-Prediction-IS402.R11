@@ -1,0 +1,52 @@
+.drift-shell { max-width: 1160px; }
+.drift-shell [hidden] { display: none; }
+.drift-link { color: #a4efd3; font-size: .9rem; }
+.drift-main { padding: clamp(32px, 5vw, 64px) 0 56px; }
+.drift-heading, .drift-panel-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+}
+.drift-heading h1 { margin: 6px 0 10px; font-size: clamp(2rem, 5vw, 3.75rem); line-height: 1.1; }
+.drift-heading p, .drift-note, #drift-status { color: #b3c8da; }
+.drift-heading p { margin: 0; }
+.drift-heading .drift-label { color: #8de9d0; font-size: .75rem; font-weight: 700; letter-spacing: .08em; }
+.drift-heading .button-link { white-space: nowrap; }
+.drift-panel { margin-top: 24px; padding: clamp(16px, 3vw, 30px); border: 1px solid #2c435a; border-radius: 16px; background: #132133; }
+.drift-panel h2 { margin: 0; font-size: clamp(1.2rem, 3vw, 1.55rem); }
+.drift-note { font-size: .875rem; line-height: 1.5; }
+.drift-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 18px 0; }
+.drift-stats div { min-width: 0; padding: 14px; border-radius: 10px; background: #0c1827; }
+.drift-stats dt, .drift-stats small { color: #afc6d8; font-size: .8rem; }
+.drift-stats dd { margin: 5px 0 3px; font-size: clamp(1.2rem, 3vw, 1.8rem); font-weight: 750; font-variant-numeric: tabular-nums; }
+.drift-table-wrap { overflow-x: auto; }
+.drift-table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+.drift-table caption { margin-bottom: 8px; text-align: left; color: #afc6d8; }
+.drift-table :is(th, td) { text-align: left; padding: 10px 12px; border-bottom: 1px solid #2c435a; }
+.drift-table thead { color: #a4efd3; }
+.drift-table tbody th { font-weight: 500; min-width: 132px; }
+.drift-table td { font-variant-numeric: tabular-nums; }
+.drift-flag { color: #f6c978; font-weight: 650; }
+.drift-panel-heading label { display: grid; gap: 5px; color: #afc6d8; font-size: .85rem; }
+.drift-panel-heading select { max-width: 100%; border: 1px solid #597389; border-radius: 8px; padding: 8px; background: #0c1827; color: #edf5fc; font: inherit; }
+.drift-legend, .drift-distribution { list-style: none; padding: 0; }
+.drift-legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: .85rem; }
+.drift-legend li { display: flex; align-items: center; gap: 6px; }
+.drift-legend li span:first-child { width: 10px; height: 10px; border-radius: 2px; }
+.legend-reference { background: #80a5ee; }
+.legend-current { background: #8de9d0; }
+.drift-bin { display: grid; grid-template-columns: 10rem minmax(0, 1fr) minmax(0, 1fr); gap: 12px; padding: 8px 0; border-bottom: 1px solid #2c435a; font-size: .85rem; }
+.drift-meter { display: grid; grid-template-columns: minmax(0, 1fr) 3.4rem; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
+.drift-meter meter { width: 100%; min-width: 0; }
+.drift-meter meter::-webkit-meter-bar { background: #26394e; border: 0; }
+.drift-meter.reference meter::-webkit-meter-optimum-value { background: #80a5ee; }
+.drift-meter.current meter::-webkit-meter-optimum-value { background: #8de9d0; }
+.drift-meter.reference meter::-moz-meter-bar { background: #80a5ee; }
+.drift-meter.current meter::-moz-meter-bar { background: #8de9d0; }
+@media (max-width: 600px) {
+  .drift-stats { grid-template-columns: 1fr; }
+  .drift-bin { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
+  .drift-bin-label { grid-column: 1 / -1; }
+}
