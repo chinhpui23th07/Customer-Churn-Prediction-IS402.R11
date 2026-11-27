@@ -24,6 +24,14 @@ MODEL_DIR = Path(os.getenv("KKBOX_MODEL_DIR", "data/kkbox_models"))
 FEATURE_PATH = os.getenv("KKBOX_FEATURE_PATH", "data/kkbox_processed/features/**/*.parquet")
 FEAST_REPO = os.getenv("KKBOX_FEAST_REPO", "data/kkbox_feast")
 MAX_UINT64 = 2**64 - 1
+# Physical ranges for manual scenarios; also keeps values far below the float32 limit.
+FEATURE_BOUNDS = {
+    "txn_count_30d": (0, 1_000), "paid_amount_30d": (0, 1_000_000), "cancel_count_90d": (0, 1_000),
+    "days_since_last_txn": (0, 20_000), "last_auto_renew": (0, 1), "days_until_expiry": (-50_000, 50_000),
+    "active_days_30d": (0, 30), "listening_secs_30d": (0, 30 * 86_400), "days_since_last_listen": (0, 20_000),
+    "registration_tenure_days": (0, 20_000), "has_txn_history": (0, 1), "has_listening_history": (0, 1),
+}
+FLAG_FEATURES = {"last_auto_renew", "has_txn_history", "has_listening_history"}
 
 
 class PredictionRequest(BaseModel):
@@ -33,7 +41,8 @@ class PredictionRequest(BaseModel):
     @field_validator("subscriber_key")
     @classmethod
     def valid_key(cls, value: str) -> str:
-        if not value or not value.isascii() or not value.isdecimal() or (len(value) > 1 and value[0] == "0"):
+        if (not value or len(value) > 20 or not value.isascii() or not value.isdecimal()
+                or (len(value) > 1 and value[0] == "0")):
             raise ValueError("subscriber_key must be a canonical decimal string")
         if int(value) > MAX_UINT64:
             raise ValueError("subscriber_key exceeds uint64 range")
@@ -62,6 +71,12 @@ class ManualPredictionRequest(BaseModel):
             raise ValueError("at least one feature value is required")
         if any(value is not None and not math.isfinite(value) for value in self.features.values()):
             raise ValueError("feature values must be finite numbers or null")
+        for name, value in self.features.items():
+            low, high = FEATURE_BOUNDS[name]
+            if value is not None and not low <= value <= high:
+                raise ValueError(f"{name} must be between {low} and {high}")
+            if value is not None and name in FLAG_FEATURES and value not in (0, 1):
+                raise ValueError(f"{name} must be 0 or 1")
         return self
 
 
@@ -167,12 +182,21 @@ WEB_DIR = Path(__file__).resolve().parent / "web"
 app.mount("/demo/assets", StaticFiles(directory=WEB_DIR), name="kkbox-demo-assets")
 
 
-def require_api_key(value: str | None) -> None:
-    configured_key = os.getenv("KKBOX_API_KEY")
+def require_api_key(value: str | None, env_name: str = "KKBOX_API_KEY") -> None:
+    configured_key = os.getenv(env_name)
     if not configured_key:
         raise HTTPException(status_code=503, detail="API secret is not configured")
     if not value or not hmac.compare_digest(value, configured_key):
         raise HTTPException(status_code=401, detail="Invalid API key")
+
+
+def score(probability: float, metadata: dict) -> tuple[int, str]:
+    """Return (prediction, risk_level); "high" never starts below the churn threshold."""
+    threshold = metadata["classification_threshold"]
+    high = max(metadata["risk_high_threshold"], threshold)
+    risk_level = ("high" if probability >= high else
+                  "medium" if probability >= metadata["risk_medium_threshold"] else "low")
+    return int(probability >= threshold), risk_level
 
 
 @app.get("/demo", include_in_schema=False)
@@ -209,12 +233,11 @@ def predict(payload: PredictionRequest, x_api_key: str | None = Header(default=N
         raise HTTPException(status_code=404, detail="No feature snapshot for this ID and cutoff")
     vector = np.array([[np.nan if value is None else float(value) for value in values]], dtype=np.float32)
     probability = float(model.predict_proba(vector)[0, 1])
-    risk_level = ("high" if probability >= metadata["risk_high_threshold"] else
-                  "medium" if probability >= metadata["risk_medium_threshold"] else "low")
+    prediction, risk_level = score(probability, metadata)
     return PredictionResponse(
         subscriber_key=payload.subscriber_key,
         as_of_date=payload.as_of_date,
-        prediction=int(probability >= metadata["classification_threshold"]),
+        prediction=prediction,
         churn_probability=round(probability, 6), risk_level=risk_level,
         model_version=str(metadata["model_version"]), feature_version=FEATURE_VERSION,
     )
@@ -247,9 +270,8 @@ def predict_manual(payload: ManualPredictionRequest, x_api_key: str | None = Hea
     vector = np.array([[np.nan if payload.features[name] is None else payload.features[name]
                         for name in FEATURE_COLUMNS]], dtype=np.float32)
     probability = float(model.predict_proba(vector)[0, 1])
-    risk_level = ("high" if probability >= metadata["risk_high_threshold"] else
-                  "medium" if probability >= metadata["risk_medium_threshold"] else "low")
-    return ManualPredictionResponse(prediction=int(probability >= metadata["classification_threshold"]),
+    prediction, risk_level = score(probability, metadata)
+    return ManualPredictionResponse(prediction=prediction,
                                     churn_probability=round(probability, 6), risk_level=risk_level,
                                     model_version=str(metadata["model_version"]),
                                     feature_version=FEATURE_VERSION)
@@ -276,7 +298,8 @@ def predict_batch(payload: BatchPredictionRequest, x_api_key: str | None = Heade
 
 @app.post("/v1/model/reload", include_in_schema=False)
 def reload_champion(x_api_key: str | None = Header(default=None)):
-    require_api_key(x_api_key)
+    # Separate admin secret: the demo key is shared with the audience.
+    require_api_key(x_api_key, "KKBOX_ADMIN_API_KEY")
     load_model.cache_clear()
     try:
         _, metadata = load_model()

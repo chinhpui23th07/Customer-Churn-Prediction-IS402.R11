@@ -47,6 +47,9 @@ function validSubscriberKey(value) {
 function showError(message) {
   errorBox.textContent = message;
   errorBox.hidden = false;
+  // Never leave the previous customer's result next to a new error.
+  document.getElementById('result-data').hidden = featureOutput.hidden = batchOutput.hidden = true;
+  document.getElementById('result-empty').hidden = false;
   resultState.textContent = 'CẦN KIỂM TRA INPUT';
   resultState.classList.remove('active');
 }
@@ -59,6 +62,8 @@ function clearError() {
 function explainHttpError(response, data) {
   if (response.status === 401) return 'Mã truy cập demo chưa đúng. Hãy kiểm tra và thử lại.';
   if (response.status === 404) return 'Không có snapshot của khách hàng này tại ngày chốt đã chọn.';
+  const rangeError = response.status === 422 && Array.isArray(data.detail) && data.detail[0]?.msg?.includes('must be');
+  if (rangeError) return 'Feature ngoài phạm vi hợp lệ: ' + data.detail[0].msg.replace('Value error, ', '');
   if (response.status === 422) return 'Subscriber key hoặc ngày chốt không hợp lệ.';
   if (response.status === 503) return 'Model hoặc Feature Store chưa sẵn sàng. Hãy kiểm tra trạng thái hệ thống.';
   if (typeof data.detail === 'string') return data.detail;
@@ -172,7 +177,9 @@ document.getElementById('manual-form').addEventListener('submit', async event =>
   if (!apiKey) return showError('Hãy nhập mã truy cập demo.');
   const features = {};
   for (const name of featureNames) {
-    const value = document.getElementById('feature-' + name).value.trim();
+    const input = document.getElementById('feature-' + name);
+    if (input.validity.badInput) return showError('Feature ' + name + ' không phải là số hợp lệ.');
+    const value = input.value.trim();
     features[name] = value === '' ? null : Number(value);
     if (value !== '' && !Number.isFinite(features[name])) return showError('Feature ' + name + ' phải là số hữu hạn.');
   }

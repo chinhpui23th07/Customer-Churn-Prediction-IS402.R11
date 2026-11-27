@@ -37,6 +37,7 @@ def test_prediction_contract_and_missing_snapshot(tmp_path, monkeypatch):
     monkeypatch.setenv("KKBOX_ALLOW_PILOT", "1")
     monkeypatch.setenv("KKBOX_FEATURE_BACKEND", "parquet")
     monkeypatch.setenv("KKBOX_API_KEY", "local-test-key")
+    monkeypatch.setenv("KKBOX_ADMIN_API_KEY", "local-admin-key")
     api.load_model.cache_clear()
     payload = {"subscriber_key": key, "as_of_date": "2017-02-28"}
     body = api.predict(api.PredictionRequest.model_validate(payload), "local-test-key").model_dump()
@@ -45,7 +46,10 @@ def test_prediction_contract_and_missing_snapshot(tmp_path, monkeypatch):
     assert body["model_version"] == "pilot-test"
     assert body["prediction_mode"] == "historical_replay"
     assert 0.0 <= body["churn_probability"] <= 1.0
-    assert api.reload_champion("local-test-key")["model_version"] == "pilot-test"
+    assert api.reload_champion("local-admin-key")["model_version"] == "pilot-test"
+    with pytest.raises(HTTPException) as demo_key_reload:
+        api.reload_champion("local-test-key")
+    assert demo_key_reload.value.status_code == 401
 
     features = api.inspect_features(api.PredictionRequest.model_validate(payload), "local-test-key")
     assert set(features.features) == set(FEATURE_COLUMNS)
@@ -77,6 +81,27 @@ def test_prediction_contract_and_missing_snapshot(tmp_path, monkeypatch):
         api.PredictionRequest.model_validate({**payload, "subscriber_key": 123})
     with pytest.raises(ValidationError):
         api.PredictionRequest.model_validate({**payload, "as_of_date": "2026-11-03"})
+    with pytest.raises(ValidationError):
+        api.PredictionRequest.model_validate({**payload, "subscriber_key": "9" * 1_000_000})
+
+
+def test_manual_features_reject_impossible_values():
+    assert set(api.FEATURE_BOUNDS) == set(FEATURE_COLUMNS)
+    valid = {name: 1.0 for name in FEATURE_COLUMNS}
+    api.ManualPredictionRequest.model_validate({"features": valid})
+    for name, bad in [("listening_secs_30d", -86_400), ("active_days_30d", 31),
+                      ("paid_amount_30d", 3.5e38), ("has_txn_history", 0.5),
+                      ("days_until_expiry", -9e50)]:
+        with pytest.raises(ValidationError):
+            api.ManualPredictionRequest.model_validate({"features": {**valid, name: bad}})
+
+
+def test_high_risk_never_says_continue():
+    metadata = {"classification_threshold": 0.2694, "risk_medium_threshold": 0.0198,
+                "risk_high_threshold": 0.1644}
+    assert api.score(0.20, metadata) == (0, "medium")
+    assert api.score(0.27, metadata) == (1, "high")
+    assert api.score(0.01, metadata) == (0, "low")
 
 
 def test_full_model_resolves_mlflow_champion_alias(tmp_path, monkeypatch):
