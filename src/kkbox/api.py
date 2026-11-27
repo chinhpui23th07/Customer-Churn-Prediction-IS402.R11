@@ -6,6 +6,7 @@ import hmac
 import json
 import math
 import os
+import time
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -13,10 +14,11 @@ from typing import Literal
 import duckdb
 import joblib
 import numpy as np
-from fastapi import FastAPI, Header, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Security
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.security import APIKeyHeader
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, StrictFloat, field_validator, model_validator
 
 from src.kkbox.contract import ALLOWED_CUTOFFS, FEATURE_COLUMNS, FEATURE_VERSION
 
@@ -61,7 +63,8 @@ class PredictionResponse(BaseModel):
 
 
 class ManualPredictionRequest(BaseModel):
-    features: dict[str, float | None]
+    # Strict: true/false and "1" are rejected instead of silently becoming 1.0.
+    features: dict[str, StrictFloat | None]
 
     @model_validator(mode="after")
     def valid_features(self):
@@ -190,6 +193,52 @@ def require_api_key(value: str | None, env_name: str = "KKBOX_API_KEY") -> None:
         raise HTTPException(status_code=401, detail="Invalid API key")
 
 
+# Route dependencies run before body validation, so a missing key gets 401, not 422.
+# APIKeyHeader also adds the "Authorize" button to /docs.
+api_key_header = APIKeyHeader(name="x-api-key", auto_error=False)
+
+
+def demo_key(value: str | None = Security(api_key_header)) -> None:
+    require_api_key(value)
+
+
+def admin_key(value: str | None = Security(api_key_header)) -> None:
+    require_api_key(value, "KKBOX_ADMIN_API_KEY")
+
+
+SECURITY_HEADERS = {
+    "Strict-Transport-Security": "max-age=31536000", "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+}
+DEMO_CSP = ("default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
+            "connect-src 'self'; frame-ancestors 'none'")
+RATE_LIMIT_PER_MINUTE = 60
+# shortcut: in-memory counter is per process; fine for the single uvicorn worker, use Redis if scaled out.
+_rate_window = {"minute": 0, "counts": {}}
+
+
+@app.middleware("http")
+async def protect(request: Request, call_next):
+    if request.url.path.startswith("/v1/"):
+        minute = int(time.time() // 60)
+        if minute != _rate_window["minute"]:
+            _rate_window.update(minute=minute, counts={})
+        # Caddy overwrites X-Forwarded-For with the real client address.
+        client = request.headers.get("x-forwarded-for", request.client.host if request.client else "")
+        client = client.split(",")[0].strip()
+        _rate_window["counts"][client] = _rate_window["counts"].get(client, 0) + 1
+        if _rate_window["counts"][client] > RATE_LIMIT_PER_MINUTE:
+            return JSONResponse({"detail": "Too many requests"}, status_code=429, headers={"Retry-After": "60"})
+    response = await call_next(request)
+    response.headers.update(SECURITY_HEADERS)
+    if request.url.path.startswith("/v1/"):
+        response.headers["Cache-Control"] = "no-store"
+    if request.url.path.startswith("/demo"):  # /docs needs the Swagger CDN, so CSP stays on the demo only
+        response.headers["Content-Security-Policy"] = DEMO_CSP
+    return response
+
+
 def score(probability: float, metadata: dict) -> tuple[int, str]:
     """Return (prediction, risk_level); "high" never starts below the churn threshold."""
     threshold = metadata["classification_threshold"]
@@ -214,7 +263,7 @@ def health():
         return {"status": "degraded", "reason": "Model unavailable"}
 
 
-@app.post("/v1/predictions", response_model=PredictionResponse)
+@app.post("/v1/predictions", response_model=PredictionResponse, dependencies=[Depends(demo_key)])
 def predict(payload: PredictionRequest, x_api_key: str | None = Header(default=None)):
     require_api_key(x_api_key)
     if payload.as_of_date not in ALLOWED_CUTOFFS:
@@ -243,7 +292,7 @@ def predict(payload: PredictionRequest, x_api_key: str | None = Header(default=N
     )
 
 
-@app.post("/v1/features", response_model=FeatureResponse)
+@app.post("/v1/features", response_model=FeatureResponse, dependencies=[Depends(demo_key)])
 def inspect_features(payload: PredictionRequest, x_api_key: str | None = Header(default=None)):
     require_api_key(x_api_key)
     snapshot_key = f"{payload.subscriber_key}|{payload.as_of_date}"
@@ -260,7 +309,8 @@ def inspect_features(payload: PredictionRequest, x_api_key: str | None = Header(
                            feature_version=FEATURE_VERSION)
 
 
-@app.post("/v1/predictions/manual", response_model=ManualPredictionResponse)
+@app.post("/v1/predictions/manual", response_model=ManualPredictionResponse,
+          dependencies=[Depends(demo_key)])
 def predict_manual(payload: ManualPredictionRequest, x_api_key: str | None = Header(default=None)):
     require_api_key(x_api_key)
     try:
@@ -277,7 +327,8 @@ def predict_manual(payload: ManualPredictionRequest, x_api_key: str | None = Hea
                                     feature_version=FEATURE_VERSION)
 
 
-@app.post("/v1/predictions/batch", response_model=BatchPredictionResponse)
+@app.post("/v1/predictions/batch", response_model=BatchPredictionResponse,
+          dependencies=[Depends(demo_key)])
 def predict_batch(payload: BatchPredictionRequest, x_api_key: str | None = Header(default=None)):
     require_api_key(x_api_key)
     results = []
@@ -296,7 +347,7 @@ def predict_batch(payload: BatchPredictionRequest, x_api_key: str | None = Heade
                                    failed=len(results) - succeeded, results=results)
 
 
-@app.post("/v1/model/reload", include_in_schema=False)
+@app.post("/v1/model/reload", include_in_schema=False, dependencies=[Depends(admin_key)])
 def reload_champion(x_api_key: str | None = Header(default=None)):
     # Separate admin secret: the demo key is shared with the audience.
     require_api_key(x_api_key, "KKBOX_ADMIN_API_KEY")

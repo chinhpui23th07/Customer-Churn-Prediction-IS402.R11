@@ -65,6 +65,7 @@ function explainHttpError(response, data) {
   const rangeError = response.status === 422 && Array.isArray(data.detail) && data.detail[0]?.msg?.includes('must be');
   if (rangeError) return 'Feature ngoài phạm vi hợp lệ: ' + data.detail[0].msg.replace('Value error, ', '');
   if (response.status === 422) return 'Subscriber key hoặc ngày chốt không hợp lệ.';
+  if (response.status === 429) return 'Gọi API quá nhiều lần trong 1 phút. Hãy đợi rồi thử lại.';
   if (response.status === 503) return 'Model hoặc Feature Store chưa sẵn sàng. Hãy kiểm tra trạng thái hệ thống.';
   if (typeof data.detail === 'string') return data.detail;
   return 'API trả về lỗi HTTP ' + response.status + '.';
@@ -99,6 +100,8 @@ function renderResult(data) {
 }
 
 async function postJson(path, body, apiKey, timeoutMs = 30000) {
+  // HTTP headers only carry ASCII; fetch() would throw a raw English TypeError otherwise.
+  if (!/^[\x21-\x7E]+$/.test(apiKey)) throw new Error('Mã truy cập chỉ gồm chữ không dấu, số và ký hiệu, không có khoảng trắng.');
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -191,13 +194,18 @@ document.getElementById('manual-form').addEventListener('submit', async event =>
 });
 
 function parseBatchCsv(text) {
-  const lines = text.replace(/^\uFEFF/, '').trim().split(/\r?\n/);
-  if (lines.shift()?.trim() !== 'subscriber_key,as_of_date') throw new Error('CSV phải bắt đầu bằng subscriber_key,as_of_date.');
+  // Accept "," or ";" (Excel with Vietnamese/European locale), quotes, spaces, one trailing delimiter, blank lines.
+  const lines = text.replace(/^﻿/, '').split(/\r?\n/).filter(line => line.trim());
+  const delimiter = (lines[0] || '').includes(';') ? ';' : ',';
+  const cellsOf = line => line.split(delimiter).map(value => value.trim().replace(/^"(.*)"$/, '$1').trim())
+    .filter((value, index, all) => value || index < all.length - 1);
+  if (cellsOf(lines.shift() || '').join(',') !== 'subscriber_key,as_of_date')
+    throw new Error('CSV phải bắt đầu bằng subscriber_key,as_of_date (dấu phẩy hoặc chấm phẩy).');
   if (!lines.length || lines.length > 100) throw new Error('CSV cần từ 1 đến 100 dòng dữ liệu.');
   return lines.map((line, index) => {
-    const cells = line.split(',').map(value => value.trim().replace(/^"([^"]*)"$/, '$1'));
+    const cells = cellsOf(line);
     if (cells.length !== 2 || !validSubscriberKey(cells[0]) || !['2017-01-31', '2017-02-28'].includes(cells[1]))
-      throw new Error('Dòng ' + (index + 2) + ' không hợp lệ.');
+      throw new Error('Dòng dữ liệu thứ ' + (index + 1) + ' không hợp lệ.');
     return {subscriber_key: cells[0], as_of_date: cells[1]};
   });
 }

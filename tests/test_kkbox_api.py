@@ -96,6 +96,29 @@ def test_manual_features_reject_impossible_values():
             api.ManualPredictionRequest.model_validate({"features": {**valid, name: bad}})
 
 
+def test_http_guards_auth_first_strict_types_headers_and_rate_limit(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    monkeypatch.setenv("KKBOX_API_KEY", "local-test-key")
+    client = TestClient(api.app)
+    api._rate_window["counts"].clear()
+    # Missing key is rejected before the body is validated.
+    assert client.post("/v1/predictions", json={"subscriber_key": "x"}).status_code == 401
+    flags_as_bool = {**{name: 1.0 for name in FEATURE_COLUMNS}, "has_txn_history": True}
+    manual = client.post("/v1/predictions/manual", headers={"x-api-key": "local-test-key"},
+                         json={"features": flags_as_bool})
+    assert manual.status_code == 422
+    assert manual.headers["cache-control"] == "no-store"
+    page = client.get("/demo")
+    assert page.headers["x-frame-options"] == "DENY"
+    assert "script-src 'self'" in page.headers["content-security-policy"]
+    assert "x-api-key" in str(client.get("/openapi.json").json()["components"]["securitySchemes"])
+    monkeypatch.setattr(api, "RATE_LIMIT_PER_MINUTE", 2)
+    api._rate_window["counts"].clear()
+    codes = [client.post("/v1/features", json={}).status_code for _ in range(3)]
+    assert codes == [401, 401, 429]
+
+
 def test_high_risk_never_says_continue():
     metadata = {"classification_threshold": 0.2694, "risk_medium_threshold": 0.0198,
                 "risk_high_threshold": 0.1644}
