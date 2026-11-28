@@ -1,4 +1,4 @@
-"""Run the two-window KKBox feature ETL on Spark, locally or on an Azure VM."""
+"""Run the KKBox feature ETL for every registered label period on Spark, locally or on an Azure VM."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import argparse
 import json
 import time
 from datetime import datetime, timezone
+from functools import reduce
 from pathlib import Path
 
 import pyarrow.parquet as pq
@@ -77,7 +78,7 @@ def main() -> None:
         listening = spark.read.parquet(str(args.input / "listening_day"))
         snapshots = [build_snapshot(labels, members, transactions, listening, period,
                                     args.sample_modulus) for period in WINDOWS]
-        result = snapshots[0].unionByName(snapshots[1])
+        result = reduce(lambda left, right: left.unionByName(right), snapshots)
         result.write.mode("overwrite").partitionBy("label_period").parquet(str(args.output))
         saved = spark.read.parquet(str(args.output))
         rows = saved.groupBy("label_period").agg(

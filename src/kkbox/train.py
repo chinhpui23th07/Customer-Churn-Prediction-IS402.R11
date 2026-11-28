@@ -14,6 +14,7 @@ import joblib
 import mlflow
 import mlflow.sklearn
 import numpy as np
+from mlflow.exceptions import MlflowException
 from mlflow.tracking import MlflowClient
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.impute import SimpleImputer
@@ -26,7 +27,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from xgboost import XGBClassifier
 
-from src.kkbox.contract import FEATURE_COLUMNS, FEATURE_VERSION
+from src.kkbox.contract import FEATURE_COLUMNS, FEATURE_VERSION, load_windows, period_roles
 
 
 def load_period(connection: duckdb.DuckDBPyConnection, pattern: str, period: str):
@@ -99,6 +100,39 @@ def f1_threshold(y, probabilities) -> float:
     return float(thresholds[int(np.argmax(scores))])
 
 
+def current_champion(client: MlflowClient) -> dict | None:
+    """Load the model serving now, or None when no champion alias exists yet."""
+    try:
+        version = client.get_model_version_by_alias("KKBoxChurn", "champion")
+    except MlflowException:
+        return None
+    tags = version.tags or {}
+    champion = {"version": str(version.version), "run_id": version.run_id,
+                "feature_version": tags.get("feature_version")}
+    if champion["feature_version"] != FEATURE_VERSION:
+        return champion  # the API refuses this model anyway, so there is nothing to compare
+    params = client.get_run(version.run_id).data.params
+    champion.update(
+        name=params.get("algorithm", "unknown"),
+        calibration=params.get("calibration"),  # older champions were trained before Platt calibration
+        pipeline=mlflow.sklearn.load_model(f"models:/KKBoxChurn/{version.version}"),
+        threshold=float(tags["classification_threshold"]),
+        risk_medium=float(tags["risk_medium_threshold"]),
+        risk_high=float(tags["risk_high_threshold"]))
+    return champion
+
+
+def promotion_decision(candidate_pr_auc: float, champion: dict | None, min_gain: float) -> tuple[str, str]:
+    """Promote only when the candidate is at least `min_gain` better on the same validation rows."""
+    if champion is None:
+        return "promoted", "no_champion_yet"
+    if champion["feature_version"] != FEATURE_VERSION:
+        return "promoted", "champion_incompatible_with_serving_contract"
+    if candidate_pr_auc >= champion["validation_pr_auc"] + min_gain:
+        return "promoted", "candidate_meets_champion"
+    return "rejected", "candidate_below_champion"
+
+
 def compute_risk_thresholds(val_probabilities: np.ndarray, classification_threshold: float) -> tuple[float, float]:
     """Enforce finite 0 < risk_medium <= classification_threshold <= risk_high (and risk_medium < risk_high)."""
     probs = np.asarray(val_probabilities, dtype=np.float64)
@@ -156,6 +190,8 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=Path("data/kkbox_models"))
     parser.add_argument("--report", type=Path, default=Path("docs/experiments/kkbox_model_report.json"))
     parser.add_argument("--mode", choices=["pilot", "full"], default="pilot")
+    parser.add_argument("--min-gain", type=float, default=0.0,
+                        help="Validation PR-AUC the candidate must add over the champion to replace it")
     args = parser.parse_args()
 
     audit = json.loads(args.etl_audit.read_text(encoding="utf-8"))
@@ -163,29 +199,33 @@ def main() -> None:
         parser.error("Full model needs ETL audit proving all 32 files and 7.52 GB input")
     if args.mode == "pilot" and audit["status"] != "pilot":
         parser.error("Pilot mode requires pilot ETL output")
+    windows = load_windows()
+    roles = period_roles(windows)
     pattern = str(args.features / "**" / "*.parquet")
     connection = duckdb.connect()
     try:
         connection.execute("SET memory_limit='3GB'")
-        feb = load_period(connection, pattern, "2017-02")
-        mar = load_period(connection, pattern, "2017-03")
+        train_frame = load_period(connection, pattern, roles["train"])
+        test_frame = load_period(connection, pattern, roles["test"])
     finally:
         connection.close()
 
-    if len(feb) < 100 or len(mar) < 100:
+    if len(train_frame) < 100 or len(test_frame) < 100:
         raise RuntimeError("Too few feature rows for train/test smoke run")
-    if args.mode == "full" and (len(feb) != 992_931 or len(mar) != 970_960):
-        raise RuntimeError("Full feature row counts do not match official labels")
+    if args.mode == "full":
+        for period, frame in ((roles["train"], train_frame), (roles["test"], test_frame)):
+            if len(frame) != windows[period]["label_rows"]:
+                raise RuntimeError(f"Full feature rows for {period} do not match its official label count")
     validation_mask = np.array([
         int.from_bytes(hashlib.blake2b(key.encode(), digest_size=8).digest(), "big") % 5 == 0
-        for key in feb["subscriber_key"].astype(str)
+        for key in train_frame["subscriber_key"].astype(str)
     ])
-    x_train = feature_matrix(feb.loc[~validation_mask])
-    x_val = feature_matrix(feb.loc[validation_mask])
-    x_test = feature_matrix(mar)
-    y_train = feb.loc[~validation_mask, "is_churn"].to_numpy(dtype=np.int8)
-    y_val = feb.loc[validation_mask, "is_churn"].to_numpy(dtype=np.int8)
-    y_test = mar["is_churn"].to_numpy(dtype=np.int8)
+    x_train = feature_matrix(train_frame.loc[~validation_mask])
+    x_val = feature_matrix(train_frame.loc[validation_mask])
+    x_test = feature_matrix(test_frame)
+    y_train = train_frame.loc[~validation_mask, "is_churn"].to_numpy(dtype=np.int8)
+    y_val = train_frame.loc[validation_mask, "is_churn"].to_numpy(dtype=np.int8)
+    y_test = test_frame["is_churn"].to_numpy(dtype=np.int8)
     if any(len(np.unique(y)) < 2 for y in (y_train, y_val, y_test)):
         raise RuntimeError("Each split must contain both churn classes")
 
@@ -223,37 +263,64 @@ def main() -> None:
     winner_name = max(runs, key=lambda name: runs[name]["validation"]["pr_auc"])
     winner = runs[winner_name]
     cls_threshold = max(1e-6, min(1.0, float(winner["threshold"])))
-    test_probabilities = winner["pipeline"].predict_proba(x_test)[:, 1]
-    test_metrics = metrics(y_test, test_probabilities, cls_threshold)
-    val_probabilities = winner["pipeline"].predict_proba(x_val)[:, 1]
-    risk_medium, risk_high = compute_risk_thresholds(val_probabilities, cls_threshold)
-    model_version = f"pilot-{winner['run_id'][:8]}"
+    candidate_val = winner["pipeline"].predict_proba(x_val)[:, 1]
+    risk_medium, risk_high = compute_risk_thresholds(candidate_val, cls_threshold)
+    # `serving` is the model the API will load after this run; every artifact below describes it.
+    serving = {"name": winner_name, "pipeline": winner["pipeline"], "run_id": winner["run_id"],
+               "threshold": cls_threshold, "risk_medium": risk_medium, "risk_high": risk_high,
+               "calibration": "platt_sigmoid_cv3", "version": f"pilot-{winner['run_id'][:8]}"}
+    promotion = None
     if args.mode == "full":
-        registered = mlflow.register_model(winner["model_uri"], "KKBoxChurn")
         client = MlflowClient()
+        champion = current_champion(client)
+        if champion and "pipeline" in champion:
+            # Hash split is fixed per subscriber, so the champion never trained on these rows either.
+            champion["validation_pr_auc"] = round(float(average_precision_score(
+                y_val, champion["pipeline"].predict_proba(x_val)[:, 1])), 6)
+        registered = mlflow.register_model(winner["model_uri"], "KKBoxChurn")
+        decision, reason = promotion_decision(winner["validation"]["pr_auc"], champion, args.min_gain)
         version_tags = {
             "feature_version": FEATURE_VERSION,
             "source_revision_sha": audit["source_revision_sha"],
             "classification_threshold": str(cls_threshold),
             "risk_medium_threshold": str(risk_medium),
             "risk_high_threshold": str(risk_high),
+            "promotion": decision, "promotion_reason": reason,
         }
         for key, value in version_tags.items():
             client.set_model_version_tag("KKBoxChurn", registered.version, key, value)
-        client.set_registered_model_alias("KKBoxChurn", "champion", registered.version)
-        model_version = registered.version
+        promotion = {
+            "decision": decision, "reason": reason, "min_gain": args.min_gain,
+            "candidate_version": str(registered.version),
+            "candidate_validation_pr_auc": winner["validation"]["pr_auc"],
+            "previous_champion_version": champion["version"] if champion else None,
+            "previous_champion_validation_pr_auc": champion.get("validation_pr_auc") if champion else None,
+        }
+        if decision == "promoted":
+            client.set_registered_model_alias("KKBoxChurn", "champion", registered.version)
+            serving["version"] = str(registered.version)
+        else:
+            serving = {key: champion[key] for key in
+                       ("name", "pipeline", "run_id", "threshold", "risk_medium", "risk_high",
+                        "calibration", "version")}
+        print(json.dumps({"promotion": promotion}, indent=2))
+    test_probabilities = serving["pipeline"].predict_proba(x_test)[:, 1]
+    test_metrics = metrics(y_test, test_probabilities, serving["threshold"])
+    val_probabilities = serving["pipeline"].predict_proba(x_val)[:, 1]
     artifact_name = "pilot_model.joblib" if args.mode == "pilot" else "champion_model.joblib"
-    joblib.dump(winner["pipeline"], args.output / artifact_name)
+    joblib.dump(serving["pipeline"], args.output / artifact_name)
     report = {
-        "mode": args.mode, "model": winner_name, "model_version": model_version,
-        "calibration_method": "platt_sigmoid_cv3",
-        "mlflow_run_id": winner["run_id"], "feature_version": FEATURE_VERSION,
+        "mode": args.mode, "model": serving["name"], "model_version": serving["version"],
+        "calibration_method": serving["calibration"],
+        "mlflow_run_id": serving["run_id"], "feature_version": FEATURE_VERSION,
         "source_revision_sha": audit["source_revision_sha"],
         "feature_columns": FEATURE_COLUMNS,
-        "classification_threshold": cls_threshold,
-        "risk_medium_threshold": risk_medium, "risk_high_threshold": risk_high,
+        "classification_threshold": serving["threshold"],
+        "risk_medium_threshold": serving["risk_medium"], "risk_high_threshold": serving["risk_high"],
+        "train_period": roles["train"], "test_period": roles["test"],
         "train_rows": len(y_train), "validation_rows": len(y_val), "test_rows": len(y_test),
         "candidate_validation": {name: run["validation"] for name, run in runs.items()},
+        "promotion": promotion,
         "validation_pr_curve": pr_curve_points(y_val, val_probabilities),
         "test": test_metrics,
         "test_pr_curve": pr_curve_points(y_test, test_probabilities),
