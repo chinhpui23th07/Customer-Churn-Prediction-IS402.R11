@@ -1,0 +1,93 @@
+{
+  "analysis": "single_client_end_to_end_http_latency",
+  "started_at_utc": "2026-11-21T16:23:14.596361+00:00",
+  "finished_at_utc": "2026-11-21T16:23:29.857428+00:00",
+  "client_label": "Windows laptop, same client and network for both endpoints",
+  "client_platform": "Windows-10-10.0.26200-SP0",
+  "cutoff": "2017-02-28",
+  "warmup_per_endpoint": 5,
+  "measured_requests_per_endpoint": 100,
+  "endpoint_path": "/v1/predictions",
+  "endpoint_order": [
+    "eastasia",
+    "japaneast"
+  ],
+  "comparable_model_and_payload": true,
+  "region_comparison_ready": true,
+  "smoke": {
+    "eastasia": {
+      "health": {
+        "status": "ready",
+        "model_version": "1",
+        "mode": "full"
+      },
+      "prediction": 0,
+      "churn_probability": 0.040054,
+      "feature_version": "kkbox-v1",
+      "feature_count": 12,
+      "missing_count": 0
+    },
+    "japaneast": {
+      "health": {
+        "status": "ready",
+        "model_version": "1",
+        "mode": "full"
+      },
+      "prediction": 0,
+      "churn_probability": 0.040054,
+      "feature_version": "kkbox-v1",
+      "feature_count": 12,
+      "missing_count": 0
+    }
+  },
+  "results": [
+    {
+      "label": "eastasia",
+      "url_origin": "https://kkboxchurnuit26.eastasia.cloudapp.azure.com",
+      "requested": 100,
+      "successful": 100,
+      "errors": 0,
+      "error_types": [],
+      "median_ms": 39.907,
+      "p95_ms": 44.495,
+      "p99_ms": 48.751,
+      "min_ms": 36.264,
+      "max_ms": 50.697,
+      "versions": [
+        [
+          "1",
+          "kkbox-v1"
+        ]
+      ],
+      "azure_region": "East Asia",
+      "vm_sku": "Standard_D4as_v4",
+      "os": "Ubuntu 24.04 LTS",
+      "os_disk_gib": 256
+    },
+    {
+      "label": "japaneast",
+      "url_origin": "https://kkboxchurnjp26.japaneast.cloudapp.azure.com",
+      "requested": 100,
+      "successful": 100,
+      "errors": 0,
+      "error_types": [],
+      "median_ms": 100.466,
+      "p95_ms": 106.56,
+      "p99_ms": 117.424,
+      "min_ms": 97.817,
+      "max_ms": 126.892,
+      "versions": [
+        [
+          "1",
+          "kkbox-v1"
+        ]
+      ],
+      "azure_region": "Japan East",
+      "vm_sku": "Standard_D4as_v4",
+      "os": "Ubuntu 24.04 LTS",
+      "os_disk_gib": 64
+    }
+  ],
+  "deployment_bundle_sha256": "954cb3f8bfe1e3957b853d06b12085be91cd474640f7c5cdde8db957cd6d81d3",
+  "note": "Same HTTPS request and model, with keep-alive and sequential requests. OS disk capacities differ. Timings include API/model/Feast processing and network latency. Subscriber key and credentials are omitted."
+}

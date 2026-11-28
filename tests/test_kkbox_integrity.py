@@ -241,7 +241,7 @@ def test_download_kkbox_copy_resume_and_manifest_cli(
     res_existing = download_kkbox.copy_file(session, "repo/name", "sha123", entry, dest)
     assert res_existing["status"] == "existing"
 
-    with pytest.raises(RuntimeError, match="Wrong size in existing file"):
+    with pytest.raises(RuntimeError, match="Byte-size mismatch|Wrong size in existing file"):
         download_kkbox.copy_file(session, "repo/name", "sha123", {**entry, "bytes": len(payload) + 4}, dest)
 
     # Partial file resume via HTTP 206 Range

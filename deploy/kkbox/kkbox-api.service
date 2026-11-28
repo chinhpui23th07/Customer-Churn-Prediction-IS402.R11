@@ -1,0 +1,23 @@
+[Unit]
+Description=KKBox Customer Churn FastAPI
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=azureuser
+Group=azureuser
+WorkingDirectory=/home/azureuser/churn
+Environment=PYTHONPATH=/home/azureuser/churn
+EnvironmentFile=/etc/kkbox/api.env
+ExecStart=/home/azureuser/churn/.venv/bin/uvicorn src.kkbox.api:app --host 127.0.0.1 --port 8000 --workers 1 --no-server-header --proxy-headers --forwarded-allow-ips=127.0.0.1
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/home/azureuser/churn/data -/home/azureuser/churn/mlruns
+PrivateTmp=true
+MemoryMax=2G
+
+[Install]
+WantedBy=multi-user.target

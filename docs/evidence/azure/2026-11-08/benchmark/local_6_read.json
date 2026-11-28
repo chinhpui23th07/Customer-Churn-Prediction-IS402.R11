@@ -1,0 +1,35 @@
+{
+  "analysis": "filesystem_sequential_read_only",
+  "machine_label": "local-windows",
+  "platform": "Windows-10-10.0.26200-SP0",
+  "cache_state_declared": "unknown",
+  "source_revision_sha": "a0f48c28e392e9a60d4d6fc62f1bbf3d848277d3",
+  "source_scope": "available",
+  "input_file_count": 6,
+  "expected_input_bytes": 885659602,
+  "complete_source": false,
+  "runs": [
+    {
+      "started_at_utc": "2026-11-08T08:52:44.691703+00:00",
+      "finished_at_utc": "2026-11-08T08:52:45.361253+00:00",
+      "read_bytes": 885659602,
+      "elapsed_seconds": 0.666778,
+      "throughput_MBps": 1328.268
+    },
+    {
+      "started_at_utc": "2026-11-08T08:52:45.361253+00:00",
+      "finished_at_utc": "2026-11-08T08:52:45.796195+00:00",
+      "read_bytes": 885659602,
+      "elapsed_seconds": 0.43507,
+      "throughput_MBps": 2035.669
+    },
+    {
+      "started_at_utc": "2026-11-08T08:52:45.797090+00:00",
+      "finished_at_utc": "2026-11-08T08:52:46.239506+00:00",
+      "read_bytes": 885659602,
+      "elapsed_seconds": 0.44277,
+      "throughput_MBps": 2000.271
+    }
+  ],
+  "note": "This includes OS cache effects. Record CPU/RAM/disk and cache protocol separately."
+}

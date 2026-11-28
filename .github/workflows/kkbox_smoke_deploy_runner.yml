@@ -4,7 +4,11 @@ on:
   push:
     branches: [feat/kkbox-churn-pipeline-pilot]
     paths:
-      - .github/workflows/kkbox_smoke_deploy_runner.yml
+      - ".github/workflows/kkbox_smoke_deploy_runner.yml"
+      - "src/kkbox/**"
+      - "deploy/kkbox/**"
+      - "requirements-kkbox-drift.txt"
+      - "tests/test_kkbox_*.py"
   workflow_dispatch:
     inputs:
       deploy:
@@ -27,11 +31,15 @@ jobs:
     timeout-minutes: 20
     env:
       PYTHONPATH: ${{ github.workspace }}
+      PYSPARK_PYTHON: /home/azureuser/churn/.venv/bin/python
+      PYSPARK_DRIVER_PYTHON: /home/azureuser/churn/.venv/bin/python
       MLFLOW_DISABLE_AGENT_HINT: "1"
     steps:
       - uses: actions/checkout@v4
-      - name: Test KKBox API and three Web modes
-        run: /home/azureuser/churn/.venv/bin/python -m pytest tests/test_kkbox_api.py tests/test_kkbox_web.py -q
+      - name: Ensure TestClient dependency httpx is installed in VM venv
+        run: /home/azureuser/churn/.venv/bin/python -c "import httpx" || /home/azureuser/churn/.venv/bin/pip install -q "httpx==0.28.1"
+      - name: Run all non-Spark KKBox tests
+        run: /home/azureuser/churn/.venv/bin/python -m pytest tests/test_kkbox_*.py --ignore=tests/test_kkbox_features.py -v
       - name: Deploy API and Web after tests pass
         run: bash deploy/kkbox/deploy_from_runner.sh
       - name: Verify public HTTPS endpoint
@@ -40,11 +48,18 @@ jobs:
           import json
           import urllib.request
           root = "https://kkboxchurnuit26.eastasia.cloudapp.azure.com"
-          with urllib.request.urlopen(root + "/health", timeout=20) as response:
+          with urllib.request.urlopen(root + "/ready", timeout=20) as response:
               status = json.load(response)
           assert status["status"] == "ready" and status["mode"] == "full", status
           with urllib.request.urlopen(root + "/demo", timeout=20) as response:
               page = response.read().decode("utf-8")
           assert all(f'data-mode="{mode}"' in page for mode in ("manual", "batch", "lookup"))
+          assert 'href="/demo/drift"' in page
+          with urllib.request.urlopen(root + "/demo/drift/data", timeout=20) as response:
+              drift = json.load(response)
+          assert drift["mode"] == "full" and len(drift["features"]) == 12
+          assert drift["evaluation"]["model_version"] == status["model_version"]
+          with urllib.request.urlopen(root + "/demo/drift/evidently", timeout=20) as response:
+              assert response.headers.get_content_type() == "text/html"
           print("PUBLIC_HTTPS_READY", status)
           PY

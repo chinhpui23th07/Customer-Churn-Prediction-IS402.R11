@@ -11,6 +11,7 @@ from pathlib import Path
 import pyarrow.parquet as pq
 
 from src.kkbox.contract import WINDOWS
+from src.kkbox.features import build_snapshot
 
 
 def verify_source(input_root: Path, manifest: dict) -> tuple[int, int, bool]:
@@ -61,7 +62,6 @@ def main() -> None:
 
     from pyspark.sql import SparkSession
     from pyspark.sql import functions as F
-    from src.kkbox.features import build_snapshot
 
     started = time.perf_counter()
     spark = (SparkSession.builder.master(args.master).appName("kkbox-churn-cutoff-etl")

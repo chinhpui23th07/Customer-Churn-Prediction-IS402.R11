@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 565" role="img" aria-label="KKBox final test confusion matrix">
+<title>KKBox final test confusion matrix</title>
+<rect x="0" y="0" width="760" height="565" rx="0" fill="#0d1829" stroke="none"/>
+<text x="40" y="55" fill="#eaf3fb" font-size="20" font-weight="700" text-anchor="start" font-family="Segoe UI,Arial,sans-serif">FINAL TEST / THÁNG 03</text>
+<text x="40" y="83" fill="#9ab4c5" font-size="13" font-weight="400" text-anchor="start" font-family="Segoe UI,Arial,sans-serif">Confusion matrix · hàng: nhãn thật · cột: dự đoán</text>
+<text x="262" y="130" fill="#9ab4c5" font-size="12" font-weight="700" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">DỰ ĐOÁN 0</text>
+<text x="500" y="130" fill="#9ab4c5" font-size="12" font-weight="700" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">DỰ ĐOÁN 1</text>
+<text x="70" y="228" fill="#9ab4c5" font-size="13" font-weight="700" text-anchor="start" font-family="Segoe UI,Arial,sans-serif">NHÃN 0</text>
+<rect x="150" y="150" width="220" height="125" rx="12" fill="#1d514f" stroke="none"/>
+<text x="260" y="225" fill="#eaf3fb" font-size="30" font-weight="750" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">855,897</text>
+<rect x="390" y="150" width="220" height="125" rx="12" fill="#5e3b42" stroke="none"/>
+<text x="500" y="225" fill="#eaf3fb" font-size="30" font-weight="750" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">27,733</text>
+<text x="70" y="373" fill="#9ab4c5" font-size="13" font-weight="700" text-anchor="start" font-family="Segoe UI,Arial,sans-serif">NHÃN 1</text>
+<rect x="150" y="295" width="220" height="125" rx="12" fill="#5e3b42" stroke="none"/>
+<text x="260" y="370" fill="#eaf3fb" font-size="30" font-weight="750" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">42,065</text>
+<rect x="390" y="295" width="220" height="125" rx="12" fill="#1d514f" stroke="none"/>
+<text x="500" y="370" fill="#eaf3fb" font-size="30" font-weight="750" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">45,265</text>
+<text x="40" y="480" fill="#8ddfca" font-size="16" font-weight="700" text-anchor="start" font-family="Segoe UI,Arial,sans-serif">PR-AUC: 0.5638</text>
+<text x="285" y="480" fill="#9db5ec" font-size="16" font-weight="700" text-anchor="start" font-family="Segoe UI,Arial,sans-serif">ROC-AUC: 0.8417</text>
+<text x="40" y="515" fill="#9ab4c5" font-size="12" font-weight="400" text-anchor="start" font-family="Segoe UI,Arial,sans-serif">Test rows: 970,960</text>
+</svg>

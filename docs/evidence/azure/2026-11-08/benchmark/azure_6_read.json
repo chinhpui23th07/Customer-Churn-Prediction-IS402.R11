@@ -1,0 +1,35 @@
+{
+  "analysis": "filesystem_sequential_read_only",
+  "machine_label": "azure-eastasia-d4asv4-six",
+  "platform": "Linux-7.0.0-1017-azure-x86_64-with-glibc2.39",
+  "cache_state_declared": "unknown",
+  "source_revision_sha": "a0f48c28e392e9a60d4d6fc62f1bbf3d848277d3",
+  "source_scope": "available",
+  "input_file_count": 6,
+  "expected_input_bytes": 885659602,
+  "complete_source": false,
+  "runs": [
+    {
+      "started_at_utc": "2026-11-08T08:54:09.308440+00:00",
+      "finished_at_utc": "2026-11-08T08:54:09.464373+00:00",
+      "read_bytes": 885659602,
+      "elapsed_seconds": 0.155907,
+      "throughput_MBps": 5680.674
+    },
+    {
+      "started_at_utc": "2026-11-08T08:54:09.464423+00:00",
+      "finished_at_utc": "2026-11-08T08:54:09.610280+00:00",
+      "read_bytes": 885659602,
+      "elapsed_seconds": 0.145848,
+      "throughput_MBps": 6072.469
+    },
+    {
+      "started_at_utc": "2026-11-08T08:54:09.610316+00:00",
+      "finished_at_utc": "2026-11-08T08:54:09.754909+00:00",
+      "read_bytes": 885659602,
+      "elapsed_seconds": 0.144586,
+      "throughput_MBps": 6125.491
+    }
+  ],
+  "note": "This includes OS cache effects. Record CPU/RAM/disk and cache protocol separately."
+}

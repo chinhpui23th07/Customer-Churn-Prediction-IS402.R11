@@ -166,7 +166,7 @@ def test_drift_cli_end_to_end_and_validation_guards(
     )
     drift.main()
     report = json.loads(report_path.read_text(encoding="utf-8"))
-    assert report["mode"] == "full_cohort"
+    assert report["mode"] == "full"
     assert report["feature_version"] == FEATURE_VERSION
     assert report["reference_rows_sampled"] == 120
     assert report["current_rows_sampled"] == 120

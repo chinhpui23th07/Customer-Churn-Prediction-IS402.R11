@@ -4,7 +4,7 @@ Tài liệu nguồn để soạn Word và slides theo mẫu KLTN của lớp. C�
 
 ## Tóm tắt
 
-Đề tài xây dựng pipeline MLOps dự đoán khách hàng KKBox ngừng gia hạn thuê bao từ dữ liệu hành vi lịch sử. Nguồn Subscriber Retention Intelligence có bốn bảng Parquet, 32 file và tổng 7.522.254.856 byte theo manifest footer. Nhãn `is_churn` đã có trong dữ liệu nguồn. Pipeline tạo feature theo hai ngày chốt 31/01/2017 và 28/02/2017, huấn luyện/kiểm thử theo thời gian, quản lý version dữ liệu và model, sau đó cung cấp API/Web dự đoán. Kết quả xử lý toàn bộ dữ liệu, chất lượng model và chi phí Azure sẽ được bổ sung sau full run có audit và log.
+Đề tài xây dựng pipeline MLOps dự đoán khách hàng KKBox ngừng gia hạn thuê bao từ dữ liệu hành vi lịch sử. Nguồn Subscriber Retention Intelligence có bốn bảng Parquet, 32 file và tổng 7.522.254.856 byte. Pipeline tạo 1.963.891 snapshot tại hai ngày chốt 31/01/2017 và 28/02/2017 trên Azure VM. Nhóm huấn luyện và kiểm thử theo thời gian, lưu đầu ra trên Blob qua DVC và đưa XGBoost v1 lên web HTTPS. Thí nghiệm bổ sung trên cùng dữ liệu full so năm model và đo sự đánh đổi giữa recall và precision khi đổi ngưỡng.
 
 ## Chương 1. Bài toán và dữ liệu
 
@@ -29,7 +29,7 @@ Số trên là **metadata nguồn**, không thay cho số file/byte Spark đã x
 
 ## Chương 3. Thiết kế và hiện thực
 
-**Sơ đồ cần đưa vào:** 4 Parquet → Blob/raw → Spark ETL trên VM → feature snapshots → train/MLflow/Feast → FastAPI → Web; GitHub Actions và DVC điều phối, drift kiểm tra kỳ sau.
+**Sơ đồ cần đưa vào:** Parquet từ Hugging Face → đĩa VM → Spark ETL → snapshot. Nhánh train đưa model vào MLflow. Nhánh Feast nạp đặc trưng vào SQLite để FastAPI tra cứu. DVC đẩy các đầu ra sang Azure Blob. GitHub Actions chạy test và deploy ứng dụng trên VM. Phép đo drift dùng snapshot của hai kỳ lịch sử.
 
 | Kỳ | Cutoff feature | Vai trò | Quy tắc chống leakage |
 | --- | --- | --- | --- |
@@ -38,24 +38,26 @@ Số trên là **metadata nguồn**, không thay cho số file/byte Spark đã x
 
 **Hợp đồng API:** trích [API contract](../contracts/api_contract.md); chụp request/response thực tế sau triển khai. Giao diện hiện tại ở `/demo` hiển thị trạng thái API, form ID/cutoff và kết quả model. Không đưa API key hoặc ID thật vào ảnh công khai.
 
-## Chương 4. Thực nghiệm — chờ số đo thật
+**Kiểm tra lại HTTPS ngày 21/11.** API công khai báo `ready` với model version 1. Một yêu cầu dự đoán hợp lệ trả HTTP 200 và yêu cầu thiếu snapshot trả HTTP 404. [Kết quả kiểm tra đã bỏ khóa thuê bao và mã truy cập](evidence/azure/2026-11-21/rubric-benchmarks/26_https_api_20261121.json).
+
+## Chương 4. Thực nghiệm
 
 ### 4.1 Cấu hình môi trường
 
 | Môi trường | CPU | RAM | Disk | Region | Phiên bản Spark/Python | Commit/DVC |
 | --- | ---: | ---: | --- | --- | --- | --- |
 | Local | [CẦN ĐO] | [CẦN ĐO] | [CẦN ĐO] | Việt Nam | [CẦN GHI] | [CẦN GHI] |
-| Azure | [CẦN ĐO] | [CẦN ĐO] | [CẦN ĐO] | [CẦN GHI] | [CẦN GHI] | [CẦN GHI] |
+| Azure | D4as_v4, 4 vCPU | 16 GiB | Standard SSD 256 GiB | East Asia | Python 3.11 | Audit và nhật ký 07–08/11 |
 
 ### 4.2 Dữ liệu >4 GB và ETL
 
 | Chỉ số | Giá trị | Bằng chứng |
 | --- | ---: | --- |
-| File nguồn đã tải/đọc | [CẦN FULL RUN] | Download report + ETL audit |
-| Byte nguồn đã đọc | [CẦN FULL RUN] | SHA/manifest + Spark log |
-| Dòng đầu vào theo bảng | [CẦN FULL RUN] | Footer + Spark audit |
-| Snapshot tháng 02/03 | [CẦN FULL RUN] | ETL audit |
-| Thời gian ETL, peak RAM | [CẦN ĐO] | Runner/Spark log |
+| File nguồn đã tải/kiểm tra | 32 | Download report và ETL audit |
+| Dung lượng nguồn đã kiểm tra | 7.522.254.856 byte | Download report và ETL audit |
+| Dòng đầu vào theo bảng | Bảng footer ở Chương 1 | Số dòng từ manifest |
+| Snapshot tháng 02/03 | 992.931 / 970.960 | ETL audit |
+| Thời gian ETL | 645,853 giây | ETL audit. Peak RAM chưa đo |
 
 ### 4.3 Tốc độ I/O, local-cloud và region
 
@@ -63,17 +65,29 @@ Số trên là **metadata nguồn**, không thay cho số file/byte Spark đã x
 
 | Phép đo | Local | Azure region 1 | Azure region 2 | Điều kiện so sánh |
 | --- | ---: | ---: | ---: | --- |
-| Đọc file MB/s | [CẦN ĐO] | [CẦN ĐO] | N/A | Cùng file, cache ghi rõ |
-| ETL giây | [CẦN ĐO] | [CẦN ĐO] | N/A | Cùng cohort/input |
+| Đọc tuần tự, trung vị giây | 0,443 | 0,146 | N/A | Cùng sáu file. Cache chưa kiểm soát |
+| ETL giây | 124,616 | 62,423 | N/A | Cùng sáu file pilot, khác thời điểm |
+| Upload / download Blob trung vị MB/s | N/A | 105,28 / 107,29 | N/A | Ba lượt với payload 16 MiB, từ VM East Asia |
 | API median/p95 ms | N/A | [CẦN ĐO] | [CẦN ĐO] | Cùng client/payload/model |
-| Scan tối ưu trước/sau | [CẦN ĐO] | [CẦN ĐO] | N/A | Bytes scanned + thời gian |
+| Đọc Parquet ZSTD, toàn cột / 12 cột | N/A | 0,1475 / 0,0447 giây | N/A | Trung vị ba lượt trên cùng 1.963.891 snapshot |
+
+**Tối ưu lưu trữ.** Trên cùng số dòng, cột và kích thước row group, Parquet Snappy chiếm 94.509.374 byte, còn ZSTD chiếm 63.351.943 byte, giảm khoảng 33,0%. Thời gian ghi trung vị lần lượt là 0,964 và 0,989 giây. Với file ZSTD, tổng byte nén các cột trong footer giảm từ 63.318.059 xuống 25.139.136 khi chỉ đọc 12 feature. Đây là số byte nén của các cột được chọn. Thời gian đọc đo trong điều kiện đọc ngay sau ghi, có thể hưởng cache. Phép đo này dùng PyArrow trên dữ liệu feature đã xử lý.
+
+**Tốc độ Blob.** Nhóm tải lên và tải xuống cùng payload tổng hợp 16 MiB từ bộ nhớ VM qua HTTPS, một luồng, lặp ba lần và kiểm SHA-256. Chỉ số mô tả thời gian truyền qua SDK. Xem [JSON phép đo](evidence/azure/2026-11-21/rubric-benchmarks/).
 
 ### 4.4 Model full
 
-| Model | Validation PR-AUC | Validation ROC-AUC | Ghi chú |
-| --- | ---: | ---: | --- |
-| Logistic Regression | [CẦN FULL RUN] | [CẦN FULL RUN] | |
-| XGBoost | [CẦN FULL RUN] | [CẦN FULL RUN] | |
+| Model | Validation PR-AUC | Test PR-AUC | Recall test | Precision test |
+| --- | ---: | ---: | ---: | ---: |
+| Logistic Regression | 0,3900 | 0,4795 | 64,7% | 39,8% |
+| XGBoost | 0,5594 | 0,5638 | 65,5% | 40,4% |
+| LightGBM | 0,5702 | 0,5698 | 63,9% | 46,7% |
+| CatBoost | 0,5653 | 0,5686 | 64,4% | 43,3% |
+| TabM-mini | 0,5529 | 0,5651 | 64,7% | 45,9% |
+
+Hai cột cuối dùng ngưỡng chọn để đạt ít nhất 70% recall trên validation tháng 2, rồi giữ nguyên ở test tháng 3. Benchmark tiếp theo dùng mục tiêu 75% trên validation cho XGBoost và thu được 72,9% recall, 29,1% precision trên test. Web vẫn dùng XGBoost v1 với ngưỡng ban đầu, đạt 51,8% recall và 62,0% precision. Hai cấu hình mô tả hai mức đánh đổi khác nhau. [Báo cáo và hình full](evidence/azure/2026-11-19/model-benchmark/).
+
+Để giải thích model đang phục vụ web, phép thử xáo trộn từng đặc trưng trên 30.000 snapshot test tháng 3, lặp năm lần, cho thấy PR-AUC của XGBoost v1 giảm nhiều nhất khi xáo trộn `last_auto_renew` (giảm trung bình 0,263). Tiếp theo là `days_until_expiry` và `paid_amount_30d`. Các điểm này mô tả độ nhạy của model trên mẫu đo. [JSON feature importance](evidence/azure/2026-11-21/rubric-benchmarks/25_champion_importance_20261121.json).
 
 Model thắng được chọn bằng validation PR-AUC trước khi xem final test. Bảng test tháng 03 phải có prevalence, PR-AUC, ROC-AUC, precision, recall, F1, confusion matrix, threshold, model version và MLflow run ID. Hình so model/PR curve/confusion matrix/drift được tạo từ JSON full bằng `scripts/kkbox_make_figures.py`; script từ chối pilot theo mặc định.
 

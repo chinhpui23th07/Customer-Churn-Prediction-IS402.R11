@@ -63,6 +63,7 @@ data/prediction_logs.*
 
 # Temporary scratch & logs
 scratch/
+docs/evidence_local/
 *.log
 *.tmp
 

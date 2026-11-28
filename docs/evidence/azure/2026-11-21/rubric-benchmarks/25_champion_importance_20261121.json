@@ -1,0 +1,77 @@
+{
+  "analysis": "champion_permutation_importance",
+  "finished_at_utc": "2026-11-21T11:44:51.245839+00:00",
+  "model_version": 1,
+  "model_name": "KKBoxChurn",
+  "model_sha256": "f6b4148932c44cb646af702bb8df896503451deff18f7ee96dd98df5fb6e5905",
+  "period": "2017-03",
+  "population_rows": 970960,
+  "sample_rows": 30000,
+  "sample_positive_rate": 0.09053333333333333,
+  "seed": 42,
+  "permutations": 5,
+  "sample_pr_auc": 0.5573828791654798,
+  "features": [
+    {
+      "feature": "last_auto_renew",
+      "mean_ap_drop": 0.26299405151443567,
+      "std_ap_drop": 0.002346933911725097
+    },
+    {
+      "feature": "days_until_expiry",
+      "mean_ap_drop": 0.13679869812311413,
+      "std_ap_drop": 0.006184128448950505
+    },
+    {
+      "feature": "paid_amount_30d",
+      "mean_ap_drop": 0.1104393587361991,
+      "std_ap_drop": 0.003938673909354967
+    },
+    {
+      "feature": "days_since_last_txn",
+      "mean_ap_drop": 0.10366265532459537,
+      "std_ap_drop": 0.0020006950694493545
+    },
+    {
+      "feature": "cancel_count_90d",
+      "mean_ap_drop": 0.035917996195559174,
+      "std_ap_drop": 0.0016510291388504804
+    },
+    {
+      "feature": "days_since_last_listen",
+      "mean_ap_drop": 0.02443606662809237,
+      "std_ap_drop": 0.002310614866825334
+    },
+    {
+      "feature": "active_days_30d",
+      "mean_ap_drop": 0.012598562733725616,
+      "std_ap_drop": 0.0032020167247914706
+    },
+    {
+      "feature": "registration_tenure_days",
+      "mean_ap_drop": 0.004813840502554489,
+      "std_ap_drop": 0.0014218097362019822
+    },
+    {
+      "feature": "has_txn_history",
+      "mean_ap_drop": 0.0,
+      "std_ap_drop": 0.0
+    },
+    {
+      "feature": "has_listening_history",
+      "mean_ap_drop": -6.9037169077246215e-06,
+      "std_ap_drop": 4.6784087297992744e-06
+    },
+    {
+      "feature": "txn_count_30d",
+      "mean_ap_drop": -0.004594348804927461,
+      "std_ap_drop": 0.0002543264887683347
+    },
+    {
+      "feature": "listening_secs_30d",
+      "mean_ap_drop": -0.009188652876313097,
+      "std_ap_drop": 0.0015137095791512613
+    }
+  ],
+  "scope": "Importance for model scoring on one held-out subset; not a causal estimate"
+}

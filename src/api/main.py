@@ -20,7 +20,9 @@ from src.models.explain import _build_shap_explainer, compute_shap_attributions,
 from src.api.ab_testing import route_customer_to_model, CHAMPION_VERSION, CHALLENGER_VERSION
 from src.features.feature_store import query_online_features
 from src.api.routes_management import router as management_router, register_reload_hook
-from src.kkbox.api import router as kkbox_router, WEB_DIR as KKBOX_WEB_DIR
+from src.kkbox import api as kkbox_api
+kkbox_router = getattr(kkbox_api, "router", None)
+KKBOX_WEB_DIR = kkbox_api.WEB_DIR
 
 if hasattr(sys.stdout, "reconfigure"): sys.stdout.reconfigure(encoding="utf-8")
 if hasattr(sys.stderr, "reconfigure"): sys.stderr.reconfigure(encoding="utf-8")
@@ -85,7 +87,8 @@ app = FastAPI(
 )
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 app.include_router(management_router)
-app.include_router(kkbox_router)
+if kkbox_router is not None:
+    app.include_router(kkbox_router)
 if os.path.exists(KKBOX_WEB_DIR):
     app.mount("/demo/assets", StaticFiles(directory=KKBOX_WEB_DIR), name="kkbox-demo-assets")
 

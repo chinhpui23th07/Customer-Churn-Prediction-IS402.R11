@@ -1,0 +1,25 @@
+{
+  "status": "full_cohort",
+  "input": "data/kkbox_raw",
+  "output": "data/kkbox_processed/features",
+  "source_revision_sha": "a0f48c28e392e9a60d4d6fc62f1bbf3d848277d3",
+  "input_file_count": 32,
+  "input_bytes": 7522254856,
+  "complete_source": true,
+  "output_parquet_bytes": 89867728,
+  "sample_modulus": 1,
+  "windows": {
+    "2017-02": {
+      "rows": 992931,
+      "churn_1": 63471,
+      "unique_snapshots": 992931
+    },
+    "2017-03": {
+      "rows": 970960,
+      "churn_1": 87330,
+      "unique_snapshots": 970960
+    }
+  },
+  "duration_seconds": 645.853,
+  "completed_at_utc": "2026-11-07T13:47:09.768406+00:00"
+}

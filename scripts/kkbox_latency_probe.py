@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import platform
 import statistics
@@ -28,20 +29,29 @@ def percentile(values: list[float], fraction: float) -> float:
 
 
 def probe(label: str, url: str, payload: dict, api_key: str, warmup: int, count: int,
-          timeout: float) -> dict:
+          timeout: float, min_interval_ms: float = 0.0) -> dict:
     timings = []
     versions = set()
     predictions = set()
     errors = []
+    http_429_count = 0
+    last_started: float | None = None
     with requests.Session() as session:
         for index in range(warmup + count):
+            if min_interval_ms > 0.0 and last_started is not None:
+                wait_s = (min_interval_ms / 1000.0) - (time.perf_counter() - last_started)
+                if wait_s > 0.0:
+                    time.sleep(wait_s)
             started = time.perf_counter()
+            last_started = started
             try:
                 response = session.post(
                     url.rstrip("/") + "/v1/predictions", json=payload,
                     headers={"x-api-key": api_key}, timeout=timeout,
                 )
                 elapsed_ms = (time.perf_counter() - started) * 1000
+                if response.status_code == 429:
+                    http_429_count += 1
                 response.raise_for_status()
                 data = response.json()
                 if not 0 <= float(data["churn_probability"]) <= 1:
@@ -54,13 +64,19 @@ def probe(label: str, url: str, payload: dict, api_key: str, warmup: int, count:
                 if index >= warmup:
                     errors.append(type(exc).__name__)
     if not timings:
-        raise RuntimeError(f"No successful measured requests for {label}")
+        rate_hint = (
+            f" ({http_429_count} HTTP 429 rate-limit responses; pass --min-interval-ms 1100 "
+            "or raise KKBOX_RATE_LIMIT_PER_MIN for probe runs)"
+            if http_429_count else ""
+        )
+        raise RuntimeError(f"No successful measured requests for {label}{rate_hint}")
     return {
         "label": label,
         "url_origin": url.rstrip("/"),
         "requested": count,
         "successful": len(timings),
         "errors": len(errors),
+        "http_429_count": http_429_count,
         "error_types": sorted(set(errors)),
         "median_ms": round(statistics.median(timings), 3),
         "p95_ms": round(percentile(timings, .95), 3),
@@ -81,12 +97,21 @@ def main() -> None:
     parser.add_argument("--requests", type=int, default=100)
     parser.add_argument("--warmup", type=int, default=5)
     parser.add_argument("--timeout", type=float, default=20)
+    parser.add_argument("--min-interval-ms", type=float, default=0.0,
+                        help="Minimum pacing interval in ms between consecutive requests")
     parser.add_argument("--client-label", required=True,
                         help="Same client location and network for every endpoint")
     parser.add_argument("--report", type=Path, default=Path("scratch/kkbox_latency.json"))
     args = parser.parse_args()
-    if args.requests < 1 or args.warmup < 0 or args.timeout <= 0:
-        parser.error("Invalid request, warmup or timeout value")
+    if (
+        args.requests < 1
+        or args.warmup < 0
+        or not math.isfinite(args.timeout)
+        or args.timeout <= 0
+        or not math.isfinite(args.min_interval_ms)
+        or args.min_interval_ms < 0
+    ):
+        parser.error("Invalid request, warmup, timeout, or min-interval-ms value")
     key = os.getenv("KKBOX_DEMO_SUBSCRIBER_KEY")
     api_key = os.getenv("KKBOX_API_KEY")
     if not key or not api_key:
@@ -107,10 +132,14 @@ def main() -> None:
     if len({label for label, _ in endpoints}) != len(endpoints):
         parser.error("Endpoint labels must be unique")
     payload = {"subscriber_key": key, "as_of_date": args.cutoff}
-    results = [probe(label, url, payload, api_key, args.warmup, args.requests, args.timeout)
-               for label, url in endpoints]
+    results = [
+        probe(label, url, payload, api_key, args.warmup, args.requests,
+              args.timeout, args.min_interval_ms)
+        for label, url in endpoints
+    ]
     versions = {tuple(version) for result in results for version in result["versions"]}
     predictions = {tuple(value) for result in results for value in result["_prediction_values"]}
+    total_429 = sum(result["http_429_count"] for result in results)
     comparable = all(result["errors"] == 0 for result in results) and len(versions) == 1 and len(predictions) == 1
     for result in results:
         del result["_prediction_values"]
@@ -122,6 +151,8 @@ def main() -> None:
         "cutoff": args.cutoff,
         "warmup_per_endpoint": args.warmup,
         "measured_requests_per_endpoint": args.requests,
+        "min_interval_ms": args.min_interval_ms,
+        "http_429_total": total_429,
         "comparable_model_and_payload": comparable,
         "region_comparison_ready": comparable and len(endpoints) >= 2,
         "results": results,
@@ -131,6 +162,12 @@ def main() -> None:
     args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
     if not comparable:
+        if total_429 > 0:
+            raise SystemExit(
+                f"Endpoints returned {total_429} HTTP 429 rate-limit responses "
+                "(pass --min-interval-ms 1100 or adjust KKBOX_RATE_LIMIT_PER_MIN for probe runs); "
+                "comparison invalid"
+            )
         raise SystemExit("Endpoints returned errors or different model/prediction values; comparison invalid")
 
 
