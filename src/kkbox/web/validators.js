@@ -20,7 +20,7 @@ function validSubscriberKey(value) {
 }
 
 function validAsciiKey(value) {
-  return Boolean(value) && /^[\x20-\x7E]+$/.test(value);
+  return Boolean(value) && /^[\x21-\x7E]+$/.test(value);
 }
 
 function parseCsvLine(line, delimiter = ',') {

@@ -18,7 +18,7 @@ from fastapi.security import APIKeyHeader
 SINGLE_BODY_LIMIT = 256 * 1024
 BATCH_BODY_LIMIT = 512 * 1024
 DOCS_PATHS = frozenset({"/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"})
-NO_STORE_EXACT = frozenset({"/demo", "/health", "/ready"})
+NO_STORE_EXACT = frozenset({"/demo", "/demo/drift", "/health", "/ready"})
 
 STRICT_CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self'; "

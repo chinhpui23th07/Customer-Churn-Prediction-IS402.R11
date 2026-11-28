@@ -390,6 +390,7 @@ def reload_champion(x_api_key: str | None = Security(api_key_scheme)):
 
 __all__ = [
     "app", "MAX_UINT64", "MODEL_DIR", "FEATURE_PATH", "FEAST_REPO",
+    "DRIFT_REPORT_DIR", "FEATURE_BOUNDS", "score",
     "PredictionRequest", "PredictionResponse", "ManualPredictionRequest",
     "ManualPredictionResponse", "FeatureResponse", "BatchPredictionRequest",
     "BatchPredictionItem", "BatchPredictionResponse",

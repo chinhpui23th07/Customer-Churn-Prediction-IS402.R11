@@ -15,7 +15,15 @@ caddy_backup="$evidence_dir/18_before_ci_caddyfile_${stamp}.bak"
 report_path="data/kkbox_processed/drift_web"
 report_venv="$target_dir/.venv-kkbox-drift"
 report_build=""
+report_model_version=""
 had_drift_reports=0
+
+cleanup_tmp() {
+  if [[ -n "$report_build" && -d "$report_build" ]]; then
+    rm -rf "$report_build"
+  fi
+}
+trap 'cleanup_tmp' EXIT
 
 cd "$target_dir"
 
@@ -28,6 +36,9 @@ if [[ -f "$source_dir/src/kkbox/drift_web_report.py" && -f "$source_dir/requirem
   "$report_venv/bin/python" -m pip install -q -r "$source_dir/requirements-kkbox-drift.txt"
   DO_NOT_TRACK=1 PYTHONPATH="$source_dir" "$report_venv/bin/python" \
     "$source_dir/src/kkbox/drift_web_report.py" --require-full --output "$report_build"
+  report_model_version="$("$report_venv/bin/python" -c \
+    'import json, sys; print(json.load(open(sys.argv[1]))["evaluation"]["model_version"])' \
+    "$report_build/summary.json")"
 fi
 
 backup_targets=(src/kkbox)
@@ -42,13 +53,6 @@ SYNCED_SERVICE=0
 SYNCED_CADDY=0
 stage_dir="$target_dir/src/.kkbox.new"
 old_dir="$target_dir/src/.kkbox.old"
-
-cleanup_tmp() {
-  if [[ -n "$report_build" && -d "$report_build" ]]; then
-    rm -rf "$report_build"
-  fi
-}
-trap 'cleanup_tmp' EXIT
 
 restore_old() {
   if [[ "$ROLLING_BACK" == "1" ]]; then
@@ -77,16 +81,23 @@ trap 'restore_old' ERR
 
 check_ready_json() {
   local url="$1"
-  "$python_bin" - "$url" <<'PY'
+  local expected_mode="${2:-}"
+  local expected_model_version="${3:-}"
+  "$python_bin" - "$url" "$expected_mode" "$expected_model_version" <<'PY'
 import json
 import sys
 import urllib.request
 
-with urllib.request.urlopen(sys.argv[1], timeout=10) as response:
+url, expected_mode, expected_model_version = sys.argv[1], sys.argv[2], sys.argv[3]
+with urllib.request.urlopen(url, timeout=10) as response:
     if response.status != 200:
         raise SystemExit(1)
     payload = json.load(response)
 if payload.get("status") != "ready":
+    raise SystemExit(1)
+if expected_mode and payload.get("mode") != expected_mode:
+    raise SystemExit(1)
+if expected_model_version and str(payload.get("model_version")) != expected_model_version:
     raise SystemExit(1)
 PY
 }
@@ -167,9 +178,14 @@ sync_systemd_if_permitted
 sync_caddy_if_permitted
 sudo -n systemctl restart kkbox-api
 
+expected_mode=""
+if [[ -n "$report_model_version" ]]; then
+  expected_mode="full"
+fi
+
 ready=0
 for _ in {1..25}; do
-  if check_ready_json "http://127.0.0.1:8000/ready" 2>/dev/null; then
+  if check_ready_json "http://127.0.0.1:8000/ready" "$expected_mode" "$report_model_version" 2>/dev/null; then
     if [[ -z "$report_build" ]] || (
       curl -fsS -o /dev/null http://127.0.0.1:8000/demo/drift/data 2>/dev/null &&
       curl -fsS -o /dev/null http://127.0.0.1:8000/demo/drift/evidently 2>/dev/null
@@ -185,7 +201,7 @@ if [[ "$ready" != "1" ]]; then
   false
 fi
 
-if ! check_ready_json "https://${domain}/ready"; then
+if ! check_ready_json "https://${domain}/ready" "$expected_mode" "$report_model_version"; then
   echo "Public HTTPS /ready check failed for ${domain}" >&2
   false
 fi

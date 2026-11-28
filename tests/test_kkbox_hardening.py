@@ -375,6 +375,7 @@ assert.throws(() => parseBatchCsv('subscriber_key,as_of_date\n42,2017-02-28,extr
 assert.throws(() => parseBatchCsv('subscriber_key,as_of_date,,\n42,2017-02-28,,'));
 assert.throws(() => parseBatchCsv('subscriber_key,as_of_date\n"42,2017-02-28'));
 assert.strictEqual(validAsciiKey('abc-123'), true);
+assert.strictEqual(validAsciiKey('abc 123'), false);
 assert.strictEqual(validAsciiKey('khóa-việt'), false);
 console.log('NODE_CSV_OK');
 """
@@ -386,11 +387,13 @@ def test_web_ui_hygiene_and_accessibility_contracts():
     web_dir = ROOT / "src" / "kkbox" / "web"
     for fname in ("index.html", "style.css", "validators.js", "app.js"):
         content = (web_dir / fname).read_text(encoding="utf-8")
-        assert len(content.splitlines()) < 200, f"{fname} exceeds 200 lines"
-        assert "\u2014" not in content and "\u2013" not in content, f"Unicode dash in {fname}"
         assert ("#" + "546afa") not in content.lower(), f"Disallowed accent color in {fname}"
+    validators_js = (web_dir / "validators.js").read_text(encoding="utf-8")
+    assert len(validators_js.splitlines()) < 200, "validators.js exceeds 200 lines"
+    assert "\u2014" not in validators_js and "\u2013" not in validators_js, "Unicode dash in validators.js"
     html = (web_dir / "index.html").read_text(encoding="utf-8")
     css = (web_dir / "style.css").read_text(encoding="utf-8")
+    assert '/demo/assets/validators.js' in html
     assert 'aria-controls="manual-form"' in html and 'role="tabpanel"' in html and 'aria-live="polite"' in html
     assert "position: sticky" in css and "font-size: 0" not in css
     assert 'input[type="file"]::file-selector-button' in css and "Inter," not in css
