@@ -37,6 +37,7 @@
   color: var(--text);
   -webkit-font-smoothing: antialiased;
   scroll-behavior: smooth;
+  scroll-padding-top: var(--nav-offset, 0px);
 }
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; }
@@ -67,8 +68,8 @@ p { margin: 0; }
 .side-nav { display: grid; gap: 2px; }
 .side-nav a { position: relative; display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border-radius: 6px; color: var(--muted); font-weight: 500; transition: background .12s, color .12s; }
 .side-nav a:hover { background: var(--raised); color: var(--text); }
-.side-nav a[aria-current="page"] { background: var(--raised); color: var(--text); }
-.side-nav a[aria-current="page"]::before { content: ""; position: absolute; left: -12px; top: 8px; bottom: 8px; width: 2px; border-radius: 2px; background: var(--accent); }
+.side-nav a:is([aria-current="page"], [aria-current="location"]) { background: var(--raised); color: var(--text); }
+.side-nav a:is([aria-current="page"], [aria-current="location"])::before { content: ""; position: absolute; left: -12px; top: 8px; bottom: 8px; width: 2px; border-radius: 2px; background: var(--accent); }
 .side-nav svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .side-nav .ext { margin-left: auto; font-size: 12px; color: var(--dim); }
 .side-foot { margin-top: auto; padding: 12px 10px 4px; border-top: 1px solid var(--line); }
@@ -242,7 +243,7 @@ p { margin: 0; }
   .sidebar { position: sticky; top: 0; z-index: 10; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 16px; border-right: 0; border-bottom: 1px solid var(--line); }
   .side-nav { order: 3; width: 100%; min-width: 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
   .side-nav a { flex: none; min-height: 44px; }
-  .side-nav a[aria-current="page"]::before { left: 10px; right: 10px; top: auto; bottom: 0; width: auto; height: 2px; }
+  .side-nav a:is([aria-current="page"], [aria-current="location"])::before { left: 10px; right: 10px; top: auto; bottom: 0; width: auto; height: 2px; }
   .side-foot { margin: 0 0 0 auto; padding: 0; border: 0; min-width: 0; }
   .side-label { display: none; }
   .main { padding: 20px 16px 0; }

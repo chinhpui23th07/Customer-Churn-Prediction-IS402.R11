@@ -19,6 +19,63 @@ const modes = {manual: document.getElementById('manual-form'), batch: document.g
 const featureOutput = document.getElementById('feature-output');
 const batchOutput = document.getElementById('batch-output');
 
+const sidebar = document.querySelector('.sidebar');
+const topBar = matchMedia('(max-width: 860px)');
+const navSections = Array.from(sidebar.querySelectorAll('.side-nav a[href^="#"]'), link => ({
+  link, section: document.getElementById(link.hash.slice(1)),
+}));
+let navOffset = 0;
+let navFrame = 0;
+let activeNavLink = sidebar.querySelector('[aria-current="location"]');
+
+function markNavSection({link}) {
+  if (activeNavLink === link) return;
+  activeNavLink.removeAttribute('aria-current');
+  link.setAttribute('aria-current', 'location');
+  activeNavLink = link;
+}
+
+function syncNavToScroll() {
+  navFrame = 0;
+  const root = document.documentElement;
+  const maxScroll = root.scrollHeight - root.clientHeight;
+  const guide = navOffset + 24;
+  let visible = navSections[0];
+  for (const item of navSections) {
+    if (item.section.getBoundingClientRect().top <= guide + 2) visible = item;
+  }
+  if (maxScroll > 0 && maxScroll - window.scrollY <= 2) {
+    // Both short sections can land at the same scroll position near the footer.
+    const target = navSections.find(item => item.link.hash === window.location.hash);
+    visible = target && target.section.getBoundingClientRect().top >= guide - 2
+      ? target : navSections[navSections.length - 1];
+  }
+  markNavSection(visible);
+}
+
+function queueNavSync() {
+  if (!navFrame) navFrame = requestAnimationFrame(syncNavToScroll);
+}
+
+function updateNavOffset() {
+  navOffset = topBar.matches ? sidebar.offsetHeight : 0;
+  document.documentElement.style.setProperty('--nav-offset', `${navOffset}px`);
+  queueNavSync();
+}
+
+function syncNavToHash() {
+  const target = navSections.find(item => item.link.hash === window.location.hash);
+  if (target) markNavSection(target);
+  else queueNavSync();
+}
+
+new ResizeObserver(updateNavOffset).observe(sidebar);
+topBar.addEventListener('change', updateNavOffset);
+window.addEventListener('hashchange', syncNavToHash);
+window.addEventListener('scroll', queueNavSync, {passive: true});
+updateNavOffset();
+syncNavToHash();
+
 for (const name of featureNames) {
   const field = document.createElement('div');
   field.className = 'field';
