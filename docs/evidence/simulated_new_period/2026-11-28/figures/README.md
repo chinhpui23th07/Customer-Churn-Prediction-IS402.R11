@@ -11,3 +11,5 @@ Nguồn: lần chạy `scripts/kkbox_simulate_new_period.py`. Ảnh 01–03 vẽ
 | `05_mlflow_version2_promotion_tags.png` | Chi tiết Version 2: alias `champion`, `promotion: promoted`, `promotion_reason: candidate_meets_champion`, ngưỡng đi kèm model |
 
 Giới hạn cần nói khi trình bày: 2017-04-sim và 2017-05-sim được tạo từ snapshot tháng 3 thật (mẫu 1/1000) với hành vi và nhãn giả lập theo quy tắc. Ảnh chứng minh cơ chế drift, báo động, gate, MLflow, không phải chất lượng model thật. Số trên slide kết quả model vẫn lấy từ lần chạy full.
+
+Bản dành cho slide (không có tiêu đề lớn và chú thích, vì slide đã có): `slide_01_drift.png`, `slide_02_monitor.png`, `slide_03_gate.png`, và `slide_04_mlflow_versions.png` (ảnh 04 cắt riêng bảng version cho dễ đọc khi chiếu). Đang dùng ở trang Canva 35 và 36.

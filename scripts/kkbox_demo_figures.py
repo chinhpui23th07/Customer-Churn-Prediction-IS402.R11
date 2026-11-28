@@ -24,7 +24,7 @@ def style(ax):
     ax.tick_params(colors=MUTED, length=0)
 
 
-def drift_figure(monitor: dict, path: Path) -> None:
+def drift_figure(monitor: dict, path: Path, slide: bool = False) -> None:
     features = monitor["drift"]["features"]
     rows = sorted(features.items(), key=lambda item: item[1]["psi"])
     fig, ax = plt.subplots(figsize=(10, 5.6), dpi=200, facecolor=SURFACE)
@@ -44,18 +44,20 @@ def drift_figure(monitor: dict, path: Path) -> None:
     ax.tick_params(axis="y", colors=INK, labelsize=9.5)
     ax.set_xlabel("PSI so với kỳ mốc 2017-02 (thang log)", color=MUTED)
     flagged = monitor["drift"]["flagged_features"]
-    fig.suptitle(f"Tháng 4 giả lập: {len(flagged)}/12 đặc trưng bị drift, monitor thoát mã 1 (báo động)",
-                 x=0.02, ha="left", color=INK, fontsize=13, fontweight="bold")
+    if not slide:
+        fig.suptitle(f"Tháng 4 giả lập: {len(flagged)}/12 đặc trưng bị drift, monitor thoát mã 1 (báo động)",
+                     x=0.02, ha="left", color=INK, fontsize=13, fontweight="bold")
     ax.set_title(f"{monitor['drift']['samples']} lượt tra cứu trong log phục vụ · xanh = bị cờ drift, xám = ổn định",
                  loc="left", color=MUTED, fontsize=9.5)
-    fig.text(0.02, 0.01, "Dữ liệu: snapshot tháng 3 thật (mẫu 1/1000) + hành vi giả lập. Chứng minh cơ chế, không phải chất lượng model.",
-             color=MUTED, fontsize=8)
-    fig.tight_layout(rect=(0, 0.03, 1, 1))
+    if not slide:
+        fig.text(0.02, 0.01, "Dữ liệu: snapshot tháng 3 thật (mẫu 1/1000) + hành vi giả lập. Chứng minh cơ chế, không phải chất lượng model.",
+                 color=MUTED, fontsize=8)
+    fig.tight_layout(rect=(0, 0 if slide else 0.03, 1, 1))
     fig.savefig(path, facecolor=SURFACE)
     plt.close(fig)
 
 
-def gate_figure(summary: dict, path: Path) -> None:
+def gate_figure(summary: dict, path: Path, slide: bool = False) -> None:
     promotion = summary["round2"]["promotion"]
     labels = [f"Champion v{promotion['previous_champion_version']}\n(train 2017-02)",
               f"Ứng viên v{promotion['candidate_version']}\n(train 2017-04-sim)"]
@@ -72,13 +74,15 @@ def gate_figure(summary: dict, path: Path) -> None:
     ax.tick_params(axis="x", colors=INK, labelsize=10.5)
     ax.set_ylabel("PR-AUC trên validation 2017-04-sim", color=MUTED)
     decision = "THAY champion" if promotion["decision"] == "promoted" else "GIỮ champion"
-    fig.suptitle(f"Gate: ứng viên ≥ champion → {decision}, alias chuyển sang v{summary['champion_alias']}",
-                 x=0.02, ha="left", color=INK, fontsize=13, fontweight="bold")
+    if not slide:
+        fig.suptitle(f"Gate: ứng viên ≥ champion → {decision}, alias chuyển sang v{summary['champion_alias']}",
+                     x=0.02, ha="left", color=INK, fontsize=13, fontweight="bold")
     ax.set_title("Cùng một tập validation (chia hash), cả hai model đều chưa thấy khi train", loc="left",
                  color=MUTED, fontsize=9.5)
     tags = " · ".join(f"v{item['version']}: {item['promotion_reason']}" for item in summary["registry"])
-    fig.text(0.02, 0.01, f"Tag trong MLflow: {tags}. Nhãn tháng 4/5 là giả lập.", color=MUTED, fontsize=8)
-    fig.tight_layout(rect=(0, 0.03, 1, 1))
+    if not slide:
+        fig.text(0.02, 0.01, f"Tag trong MLflow: {tags}. Nhãn tháng 4/5 là giả lập.", color=MUTED, fontsize=8)
+    fig.tight_layout(rect=(0, 0 if slide else 0.03, 1, 1))
     fig.savefig(path, facecolor=SURFACE)
     plt.close(fig)
 
@@ -105,6 +109,25 @@ def monitor_card(monitor: dict, summary: dict, path: Path) -> None:
     plt.close(fig)
 
 
+def monitor_card_slide(monitor: dict, summary: dict, path: Path) -> None:
+    """Narrow terminal card for a slide column; alert features one per line so they stay legible."""
+    flagged = monitor["drift"]["flagged_features"] if monitor["drift"] else []
+    lines = [("$ python -m src.kkbox.monitor", "#f0efec"),
+             (f"requests {monitor['requests']} · 5xx {monitor['error_rate']} · p95 {monitor['latency_p95_ms']} ms", "#f0efec"),
+             (f"reference_period: {monitor['reference_period']}", "#f0efec"),
+             (f"retrain_recommended: {str(monitor['retrain_recommended']).lower()}", "#f0efec"),
+             (f"ALERT drift on {len(flagged)} features:", "#e66767")]
+    lines += [(f"  • {name}", "#e66767") for name in flagged]
+    lines += [(f"exit code: {summary['monitor']['exit_code']}", "#e66767")]
+    fig = plt.figure(figsize=(7.67, 5.2), dpi=200, facecolor="#1a1a19")
+    step = 0.84 / (len(lines) + 1)
+    for index, (line, color) in enumerate(lines):
+        fig.text(0.05, 0.92 - index * step, line, family="monospace", fontsize=12.5, color=color)
+    fig.text(0.05, 0.92 - len(lines) * step, "→ job thất bại, GitHub gửi email", fontsize=13, color="#e66767")
+    fig.savefig(path, facecolor="#1a1a19")
+    plt.close(fig)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--evidence", type=Path, default=Path("docs/evidence/simulated_new_period/2026-11-28"))
@@ -116,6 +139,10 @@ def main() -> None:
     drift_figure(monitor, out / "01_drift_psi_by_feature.png")
     monitor_card(monitor, summary, out / "02_monitor_alert.png")
     gate_figure(summary, out / "03_gate_champion_vs_candidate.png")
+    # Slide variants: the slide carries the headline and the simulation caption itself.
+    drift_figure(monitor, out / "slide_01_drift.png", slide=True)
+    gate_figure(summary, out / "slide_03_gate.png", slide=True)
+    monitor_card_slide(monitor, summary, out / "slide_02_monitor.png")
     print(f"wrote figures to {out}")
 
 
