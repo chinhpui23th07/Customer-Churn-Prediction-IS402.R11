@@ -13,11 +13,12 @@ import numpy as np
 from evidently import DataDefinition, Dataset, Report
 from evidently.presets import DataDriftPreset
 
-from src.kkbox.contract import FEATURE_COLUMNS, FEATURE_VERSION
+from src.kkbox.contract import FEATURE_COLUMNS, FEATURE_VERSION, period_roles
 from src.kkbox.drift import compare_feature, load_period
 
-REFERENCE_PERIOD = "2017-02"
-CURRENT_PERIOD = "2017-03"
+_ROLES = period_roles()
+REFERENCE_PERIOD = _ROLES["train"]
+CURRENT_PERIOD = _ROLES["test"]
 CHART_CUTS = {
     "txn_count_30d": (1, 2, 3, 4, 6, 11),
     "paid_amount_30d": (1, 50, 100, 150, 200, 300, 500, 1000),

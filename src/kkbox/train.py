@@ -27,7 +27,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from xgboost import XGBClassifier
 
-from src.kkbox.contract import FEATURE_COLUMNS, FEATURE_VERSION
+from src.kkbox.contract import FEATURE_COLUMNS, FEATURE_VERSION, load_windows, period_roles
 
 
 def load_period(connection: duckdb.DuckDBPyConnection, pattern: str, period: str):
@@ -199,29 +199,33 @@ def main() -> None:
         parser.error("Full model needs ETL audit proving all 32 files and 7.52 GB input")
     if args.mode == "pilot" and audit["status"] != "pilot":
         parser.error("Pilot mode requires pilot ETL output")
+    windows = load_windows()
+    roles = period_roles(windows)
     pattern = str(args.features / "**" / "*.parquet")
     connection = duckdb.connect()
     try:
         connection.execute("SET memory_limit='3GB'")
-        feb = load_period(connection, pattern, "2017-02")
-        mar = load_period(connection, pattern, "2017-03")
+        train_frame = load_period(connection, pattern, roles["train"])
+        test_frame = load_period(connection, pattern, roles["test"])
     finally:
         connection.close()
 
-    if len(feb) < 100 or len(mar) < 100:
+    if len(train_frame) < 100 or len(test_frame) < 100:
         raise RuntimeError("Too few feature rows for train/test smoke run")
-    if args.mode == "full" and (len(feb) != 992_931 or len(mar) != 970_960):
-        raise RuntimeError("Full feature row counts do not match official labels")
+    if args.mode == "full":
+        for period, frame in ((roles["train"], train_frame), (roles["test"], test_frame)):
+            if len(frame) != windows[period]["label_rows"]:
+                raise RuntimeError(f"Full feature rows for {period} do not match its official label count")
     validation_mask = np.array([
         int.from_bytes(hashlib.blake2b(key.encode(), digest_size=8).digest(), "big") % 5 == 0
-        for key in feb["subscriber_key"].astype(str)
+        for key in train_frame["subscriber_key"].astype(str)
     ])
-    x_train = feature_matrix(feb.loc[~validation_mask])
-    x_val = feature_matrix(feb.loc[validation_mask])
-    x_test = feature_matrix(mar)
-    y_train = feb.loc[~validation_mask, "is_churn"].to_numpy(dtype=np.int8)
-    y_val = feb.loc[validation_mask, "is_churn"].to_numpy(dtype=np.int8)
-    y_test = mar["is_churn"].to_numpy(dtype=np.int8)
+    x_train = feature_matrix(train_frame.loc[~validation_mask])
+    x_val = feature_matrix(train_frame.loc[validation_mask])
+    x_test = feature_matrix(test_frame)
+    y_train = train_frame.loc[~validation_mask, "is_churn"].to_numpy(dtype=np.int8)
+    y_val = train_frame.loc[validation_mask, "is_churn"].to_numpy(dtype=np.int8)
+    y_test = test_frame["is_churn"].to_numpy(dtype=np.int8)
     if any(len(np.unique(y)) < 2 for y in (y_train, y_val, y_test)):
         raise RuntimeError("Each split must contain both churn classes")
 
@@ -313,6 +317,7 @@ def main() -> None:
         "feature_columns": FEATURE_COLUMNS,
         "classification_threshold": serving["threshold"],
         "risk_medium_threshold": serving["risk_medium"], "risk_high_threshold": serving["risk_high"],
+        "train_period": roles["train"], "test_period": roles["test"],
         "train_rows": len(y_train), "validation_rows": len(y_val), "test_rows": len(y_test),
         "candidate_validation": {name: run["validation"] for name, run in runs.items()},
         "promotion": promotion,

@@ -1,0 +1,4 @@
+{
+  "2017-02": {"source": "train", "cutoff": "2017-01-31", "label_rows": 992931},
+  "2017-03": {"source": "train_v2", "cutoff": "2017-02-28", "label_rows": 970960}
+}

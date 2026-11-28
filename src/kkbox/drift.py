@@ -10,7 +10,7 @@ import duckdb
 import numpy as np
 from scipy.stats import ks_2samp, wasserstein_distance
 
-from src.kkbox.contract import FEATURE_COLUMNS, FEATURE_VERSION
+from src.kkbox.contract import FEATURE_COLUMNS, FEATURE_VERSION, period_roles
 
 
 def _reference_bin_edges(reference: np.ndarray) -> np.ndarray:
@@ -147,12 +147,13 @@ def main() -> None:
     audit = json.loads(args.audit.read_text(encoding="utf-8"))
     if args.require_full and (audit["status"] != "full_cohort" or not audit["complete_source"]):
         parser.error("Full drift report requires a complete-source ETL audit")
+    roles = period_roles()  # reference = period the model trained on, current = newest labelled period
     pattern = str(args.features / "**" / "*.parquet")
     connection = duckdb.connect()
     try:
         connection.execute("SET memory_limit='3GB'")
-        reference = load_period(connection, pattern, "2017-02", args.sample_cap)
-        current = load_period(connection, pattern, "2017-03", args.sample_cap)
+        reference = load_period(connection, pattern, roles["train"], args.sample_cap)
+        current = load_period(connection, pattern, roles["test"], args.sample_cap)
     finally:
         connection.close()
     if len(reference) < 100 or len(current) < 100:
@@ -166,7 +167,7 @@ def main() -> None:
         "mode": "pilot" if audit["status"] == "pilot" else "full",
         "feature_version": FEATURE_VERSION,
         "source_revision_sha": audit["source_revision_sha"],
-        "reference_period": "2017-02", "current_period": "2017-03",
+        "reference_period": roles["train"], "current_period": roles["test"],
         "reference_rows_sampled": len(reference), "current_rows_sampled": len(current),
         "sample_cap_per_period": args.sample_cap,
         "flag_rule": (

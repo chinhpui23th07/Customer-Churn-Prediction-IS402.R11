@@ -138,6 +138,7 @@ stages:
       - data/kkbox_raw
       - docs/experiments/kkbox_parquet_manifest.json
       - src/kkbox/contract.py
+      - src/kkbox/periods.json
       - src/kkbox/features.py
       - src/kkbox/run_etl.py
     outs:
@@ -152,6 +153,7 @@ stages:
       - data/kkbox_processed/features
       - docs/experiments/kkbox_etl_audit.json
       - src/kkbox/contract.py
+      - src/kkbox/periods.json
       - src/kkbox/train.py
     outs:
       - data/kkbox_models/champion_model.joblib
@@ -179,6 +181,7 @@ stages:
       - data/kkbox_processed/features
       - docs/experiments/kkbox_etl_audit.json
       - src/kkbox/contract.py
+      - src/kkbox/periods.json
       - src/kkbox/drift.py
     metrics:
       - docs/experiments/kkbox_drift_report.json:

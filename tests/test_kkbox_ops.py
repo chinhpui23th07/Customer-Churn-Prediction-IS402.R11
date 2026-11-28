@@ -147,7 +147,7 @@ def test_monitor_flags_latency_errors_and_drift():
     limits = {"max_p95_ms": 1000, "max_error_rate": 0.02, "min_drift_samples": 200, "drift_min_features": 3}
     report = monitor.summarize(events, reference, **limits)
     assert report["requests"] == 300 and report["error_rate"] == 0.1
-    assert len(report["alerts"]) == 2
+    assert len(report["alerts"]) == 3  # latency, 5xx and drift
     assert set(report["drift"]["flagged_features"]) == shifted
     assert report["retrain_recommended"] is True
     assert report["predictions_by_model_version"] == {"3": 300}
@@ -155,6 +155,30 @@ def test_monitor_flags_latency_errors_and_drift():
     quiet = monitor.summarize(events[:200], reference, **limits)  # 100 replays: too few for PSI
     assert quiet["drift"] is None and quiet["retrain_recommended"] is False
     assert monitor.summarize([], reference, **limits)["alerts"] == []
+
+
+def test_drift_alone_fails_the_monitor_job():
+    """A healthy, fast API whose inputs drifted must still alert someone (the job fails, GitHub emails)."""
+    rng = np.random.default_rng(1)
+    reference = {name: rng.normal(0, 1, 5000) for name in FEATURE_COLUMNS}
+    shifted = set(FEATURE_COLUMNS[:3])
+    events = []
+    for _ in range(300):
+        events += replay({name: float(rng.normal(3 if name in shifted else 0, 1)) for name in FEATURE_COLUMNS},
+                         status=200, latency=10)
+    limits = {"max_p95_ms": 1000, "max_error_rate": 0.02, "min_drift_samples": 200, "drift_min_features": 3}
+    report = monitor.summarize(events, reference, **limits)
+    assert report["alerts"] == [f"drift on 3 features: {', '.join(FEATURE_COLUMNS[:3])}"]
+    # Two drifted features stay below the threshold: logged in the report, no email.
+    two = monitor.summarize(events, reference, **{**limits, "drift_min_features": 4})
+    assert two["alerts"] == [] and two["retrain_recommended"] is False
+
+
+def test_monitor_reference_is_the_serving_models_training_period(tmp_path):
+    metadata = tmp_path / "model_metadata.json"
+    assert monitor.reference_period_for(metadata) == "2017-02"  # no metadata yet: configured train period
+    metadata.write_text(json.dumps({"train_period": "2016-12"}), encoding="utf-8")
+    assert monitor.reference_period_for(metadata) == "2016-12"
 
 
 def test_monitor_skips_torn_log_lines(tmp_path):

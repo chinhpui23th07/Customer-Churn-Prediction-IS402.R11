@@ -29,6 +29,7 @@ jobs:
           /home/azureuser/churn/.venv/bin/python -m src.kkbox.monitor \
             --log "$SERVICE_DIR/data/kkbox_logs/api_events.jsonl" \
             --features "$SERVICE_DIR/data/kkbox_processed/features" \
+            --model-metadata "$SERVICE_DIR/data/kkbox_models/model_metadata.json" \
             --report kkbox_monitor_report.json
       - name: Save monitor report
         if: always()

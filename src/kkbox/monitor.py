@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from src.kkbox.contract import FEATURE_COLUMNS
+from src.kkbox.contract import FEATURE_COLUMNS, period_roles
 from src.kkbox.drift import compare_feature
 
 
@@ -66,7 +66,19 @@ def summarize(events: list[dict], reference: dict[str, np.ndarray] | None, *, ma
         flagged = [name for name, detail in features.items() if detail["drift_flag"]]
         report["drift"] = {"samples": len(replays), "flagged_features": flagged, "features": features}
         report["retrain_recommended"] = len(flagged) >= drift_min_features
+        if report["retrain_recommended"]:
+            # Failing the job is what makes GitHub email a person, who checks the data before any retrain.
+            report["alerts"].append(f"drift on {len(flagged)} features: {', '.join(flagged)}")
     return report
+
+
+def reference_period_for(model_metadata: Path) -> str:
+    """Compare served traffic with the period the serving model learned from, not just the newest one."""
+    if model_metadata.exists():
+        period = json.loads(model_metadata.read_text(encoding="utf-8")).get("train_period")
+        if period:
+            return period
+    return period_roles()["train"]  # metadata written before periods were recorded
 
 
 def load_reference(features_dir: Path, period: str, cap: int) -> dict[str, np.ndarray] | None:
@@ -84,7 +96,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--log", type=Path, default=Path("data/kkbox_logs/api_events.jsonl"))
     parser.add_argument("--features", type=Path, default=Path("data/kkbox_processed/features"))
-    parser.add_argument("--reference-period", default="2017-02", help="Label period the champion trained on")
+    parser.add_argument("--reference-period", default=None,
+                        help="Label period the champion trained on (default: read from --model-metadata)")
+    parser.add_argument("--model-metadata", type=Path, default=Path("data/kkbox_models/model_metadata.json"))
     parser.add_argument("--reference-cap", type=int, default=100_000)
     parser.add_argument("--window-hours", type=float, default=24)
     parser.add_argument("--max-p95-ms", type=float, default=1000)
@@ -95,12 +109,14 @@ def main() -> None:
     parser.add_argument("--report", type=Path, default=Path("docs/experiments/kkbox_monitor_report.json"))
     args = parser.parse_args()
 
+    reference_period = args.reference_period or reference_period_for(args.model_metadata)
     events = read_events(args.log, time.time() - args.window_hours * 3600)
-    report = summarize(events, load_reference(args.features, args.reference_period, args.reference_cap),
+    report = summarize(events, load_reference(args.features, reference_period, args.reference_cap),
                        max_p95_ms=args.max_p95_ms, max_error_rate=args.max_error_rate,
                        min_drift_samples=args.min_drift_samples,
                        drift_min_features=args.drift_min_features)
-    report = {"window_hours": args.window_hours, "generated_at": round(time.time()), **report}
+    report = {"window_hours": args.window_hours, "generated_at": round(time.time()),
+              "reference_period": reference_period, **report}
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({key: value for key, value in report.items() if key != "drift"}, indent=2))
