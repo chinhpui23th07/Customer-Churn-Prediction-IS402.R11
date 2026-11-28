@@ -8,6 +8,12 @@ files=(
   src/kkbox/api.py
   src/kkbox/web/app.js src/kkbox/web/index.html src/kkbox/web/style.css
   src/kkbox/web/drift.html src/kkbox/web/drift.js src/kkbox/web/drift.css
+  src/kkbox/web/favicon.svg
+  src/kkbox/web/fonts/BeVietnamPro-Regular.woff src/kkbox/web/fonts/BeVietnamPro-Medium.woff
+  src/kkbox/web/fonts/BeVietnamPro-SemiBold.woff src/kkbox/web/fonts/BeVietnamPro-Bold.woff
+  src/kkbox/web/fonts/BricolageGrotesque.woff src/kkbox/web/fonts/JetBrainsMono.woff
+  src/kkbox/web/fonts/OFL-bevietnampro.txt src/kkbox/web/fonts/OFL-bricolagegrotesque.txt
+  src/kkbox/web/fonts/OFL-jetbrainsmono.txt
 )
 report_path=data/kkbox_processed/drift_web
 reports=("$report_path/summary.json" "$report_path/evidently.html")
@@ -53,7 +59,7 @@ restore_old() {
 
 sudo systemctl stop caddy
 for file in "${files[@]}"; do
-  if ! install -m 0644 "$source_dir/$file" "$target_dir/$file"; then
+  if ! install -D -m 0644 "$source_dir/$file" "$target_dir/$file"; then
     restore_old
     exit 1
   fi
