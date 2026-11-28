@@ -1,0 +1,67 @@
+{
+  "warning": "2017-04-sim and 2017-05-sim are simulated from real 2017-03 snapshots with rule-based labels; this proves the mechanism, not model quality.",
+  "real_rows": {
+    "2017-02": 1000,
+    "2017-03": 967
+  },
+  "round1": {
+    "train_period": "2017-02",
+    "test_period": "2017-03",
+    "model": "logistic_regression",
+    "model_version": "1",
+    "promotion": {
+      "decision": "promoted",
+      "reason": "no_champion_yet",
+      "min_gain": 0.0,
+      "candidate_version": "1",
+      "candidate_validation_pr_auc": 0.256697,
+      "previous_champion_version": null,
+      "previous_champion_validation_pr_auc": null
+    },
+    "test_pr_auc": 0.328618
+  },
+  "monitor": {
+    "exit_code": 1,
+    "reference_period": "2017-02",
+    "alerts": [
+      "drift on 5 features: cancel_count_90d, last_auto_renew, active_days_30d, listening_secs_30d, days_since_last_listen"
+    ],
+    "retrain_recommended": true,
+    "flagged_features": [
+      "cancel_count_90d",
+      "last_auto_renew",
+      "active_days_30d",
+      "listening_secs_30d",
+      "days_since_last_listen"
+    ]
+  },
+  "round2": {
+    "train_period": "2017-04-sim",
+    "test_period": "2017-05-sim",
+    "model": "xgboost",
+    "model_version": "2",
+    "promotion": {
+      "decision": "promoted",
+      "reason": "candidate_meets_champion",
+      "min_gain": 0.0,
+      "candidate_version": "2",
+      "candidate_validation_pr_auc": 0.860308,
+      "previous_champion_version": "1",
+      "previous_champion_validation_pr_auc": 0.724453
+    },
+    "test_pr_auc": 0.815177
+  },
+  "champion_alias": "2",
+  "registry": [
+    {
+      "version": "1",
+      "promotion": "promoted",
+      "promotion_reason": "no_champion_yet"
+    },
+    {
+      "version": "2",
+      "promotion": "promoted",
+      "promotion_reason": "candidate_meets_champion"
+    }
+  ]
+}

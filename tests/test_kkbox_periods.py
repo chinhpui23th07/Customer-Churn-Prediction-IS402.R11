@@ -13,8 +13,30 @@ import pandas as pd
 import pytest
 from mlflow.tracking import MlflowClient
 
-from src.kkbox import train
+from scripts.kkbox_simulate_new_period import simulate_period
+from src.kkbox import monitor, train
 from src.kkbox.contract import ALLOWED_CUTOFFS, FEATURE_COLUMNS, WINDOWS, load_windows, period_roles
+
+
+def test_simulated_month_drifts_enough_to_alert_and_keeps_keys_unique():
+    rng = np.random.default_rng(0)
+    rows = 600
+    real = pd.DataFrame({name: rng.integers(0, 30, rows).astype(float) for name in FEATURE_COLUMNS})
+    real["listening_secs_30d"] = rng.uniform(1e4, 2e5, rows)
+    real["last_auto_renew"] = 1.0
+    real["is_churn"] = (rng.random(rows) < 0.08).astype("int32")
+    real["subscriber_key"] = [str(index) for index in range(rows)]
+    april = simulate_period(real, "2017-04-sim", "2017-03-31", seed=4)
+    assert len(april) == rows and april["subscriber_key"].is_unique
+    assert april["subscriber_key"].str.endswith("-2017-04-sim").all()
+    assert (april["is_churn"] >= real["is_churn"]).all() and april["is_churn"].mean() > real["is_churn"].mean()
+    reference = {name: real[name].to_numpy(dtype=float) for name in FEATURE_COLUMNS}
+    events = [{"event": "prediction", "mode": "historical_replay", "model_version": "1", "prediction": 0,
+               "features": {name: float(getattr(row, name)) for name in FEATURE_COLUMNS}}
+              for row in april.itertuples(index=False)]
+    report = monitor.summarize(events, reference, max_p95_ms=1000, max_error_rate=0.02,
+                               min_drift_samples=200, drift_min_features=3)
+    assert report["retrain_recommended"] and report["alerts"]
 
 
 def test_real_config_keeps_february_train_and_march_test():

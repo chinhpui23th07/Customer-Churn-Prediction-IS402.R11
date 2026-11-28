@@ -1,0 +1,22 @@
+{
+  "2017-02": {
+    "source": "real",
+    "cutoff": "2017-01-31",
+    "label_rows": 1000
+  },
+  "2017-03": {
+    "source": "real",
+    "cutoff": "2017-02-28",
+    "label_rows": 967
+  },
+  "2017-04-sim": {
+    "source": "simulated",
+    "cutoff": "2017-03-31",
+    "label_rows": 967
+  },
+  "2017-05-sim": {
+    "source": "simulated",
+    "cutoff": "2017-04-30",
+    "label_rows": 967
+  }
+}
