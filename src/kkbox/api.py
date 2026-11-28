@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-import json
 import os
-import threading
-import time
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request, Security
+from fastapi import FastAPI, HTTPException, Security
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
@@ -38,7 +35,7 @@ from src.kkbox.security import (
     reset_rate_limiter,
     validation_exception_handler,
 )
-from src.kkbox import serving_store
+from src.kkbox.event_log import log_prediction, log_requests
 from src.kkbox.serving_store import (
     check_feature_backend_ready,
     classify_probability,
@@ -116,12 +113,7 @@ def _lookup_batch(snapshot_keys: list[str]) -> dict[str, list[float | None] | No
 
 
 def _lookup_single(snapshot_key: str) -> list[float | None] | None:
-    backend = os.getenv("KKBOX_FEATURE_BACKEND", "feast")
-    if backend == "parquet":
-        return parquet_features(snapshot_key)
-    if backend == "feast":
-        return feast_features(snapshot_key)
-    raise RuntimeError(f"Unsupported feature backend: {backend}")
+    return _lookup_batch([snapshot_key]).get(snapshot_key)  # same backends, one key
 
 
 def _feature_backend_ready() -> tuple[bool, str]:
@@ -141,45 +133,7 @@ app.add_middleware(
     allow_headers=["Content-Type", "X-API-Key"],
 )
 app.add_middleware(SecurityHeadersMiddleware)
-
-_log_lock = threading.Lock()
-
-
-def log_event(event: dict) -> None:
-    """Append one JSON line for the monitor; a full disk must never fail a prediction."""
-    # shortcut: one append-only file with no rotation; add logrotate on the VM when traffic grows.
-    path = Path(os.getenv("KKBOX_EVENT_LOG", "data/kkbox_logs/api_events.jsonl"))
-    line = json.dumps({"ts": round(time.time(), 3), **event}, separators=(",", ":"))
-    try:
-        with _log_lock:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with path.open("a", encoding="utf-8") as handle:
-                handle.write(line + "\n")
-    except OSError:
-        pass
-
-
-def serving_version() -> str | None:
-    # Read only an already-loaded model: logging must not trigger a slow model load.
-    cached = serving_store._MODEL_CACHE
-    return str(cached[2]["model_version"]) if cached else None
-
-
-@app.middleware("http")
-async def log_requests(request: Request, call_next):
-    # Registered last, so it is the outermost layer and also sees 401/413/429 from the guard.
-    if not request.url.path.startswith("/v1/"):
-        return await call_next(request)
-    started = time.perf_counter()
-    status = 500
-    try:
-        response = await call_next(request)
-        status = response.status_code
-        return response
-    finally:
-        log_event({"event": "request", "path": request.url.path, "status": status,
-                   "latency_ms": round((time.perf_counter() - started) * 1000, 2),
-                   "model_version": serving_version()})
+app.middleware("http")(log_requests)  # last registered = outermost, so it logs guard rejections too
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 app.mount("/demo/assets", StaticFiles(directory=WEB_DIR), name="kkbox-demo-assets")
@@ -294,13 +248,8 @@ def predict(
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Prediction failed") from exc
     prediction, risk_level = classify_probability(probability, metadata)
-    # Key + cutoff let the monitor join real labels later; features feed production drift checks.
-    log_event({"event": "prediction", "mode": "historical_replay",
-               "model_version": str(metadata["model_version"]),
-               "subscriber_key": payload.subscriber_key, "as_of_date": payload.as_of_date,
-               "probability": round(probability, 6), "prediction": prediction,
-               "features": {name: None if value is None else float(value)
-                            for name, value in zip(FEATURE_COLUMNS, values)}})
+    log_prediction("historical_replay", metadata, probability, prediction,
+                   subscriber_key=payload.subscriber_key, as_of_date=payload.as_of_date, values=values)
     return PredictionResponse(
         subscriber_key=payload.subscriber_key,
         as_of_date=payload.as_of_date,
@@ -350,10 +299,7 @@ def predict_manual(
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Prediction failed") from exc
     prediction, risk_level = classify_probability(probability, metadata)
-    # Manual inputs are invented scenarios, so they stay out of drift (no features logged).
-    log_event({"event": "prediction", "mode": "manual_scenario",
-               "model_version": str(metadata["model_version"]),
-               "probability": round(probability, 6), "prediction": prediction})
+    log_prediction("manual_scenario", metadata, probability, prediction)  # invented inputs: no features
     return ManualPredictionResponse(
         prediction=prediction,
         churn_probability=round(probability, 6),
