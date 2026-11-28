@@ -34,7 +34,7 @@ def main():
                         help="Read a SAS scoped to the benchmark blob from stdin")
     args = parser.parse_args()
     if args.report.exists() or not 1 <= args.size_mib <= 128 or not 1 <= args.repeats <= 10:
-        parser.error("Use a new report, 1–128 MiB and 1–10 repeats")
+        parser.error("Use a new report, 1-128 MiB and 1-10 repeats")
     if not re.fullmatch(r"[a-z0-9]{3,24}", args.account):
         parser.error("Invalid Azure account name")
     if not re.fullmatch(r"benchmarks/kkbox-[0-9a-f]{32}\.bin", args.object):
@@ -53,9 +53,12 @@ def main():
                         connection_timeout=15, read_timeout=60,
                         retry_total=0, logging_enable=False) as blob:
             for _ in range(args.repeats):
-                _, upload = measure(lambda: blob.upload_blob(payload, overwrite=False,
-                                                              max_concurrency=1, timeout=60))
+                uploaded = False
+                trial_failed = False
                 try:
+                    _, upload = measure(lambda: blob.upload_blob(payload, overwrite=False,
+                                                                  max_concurrency=1, timeout=60))
+                    uploaded = True
                     data, download = measure(lambda: blob.download_blob(max_concurrency=1,
                                                                          timeout=60).readall())
                     if len(data) != len(payload) or hashlib.sha256(data).digest() != expected_hash:
@@ -64,8 +67,15 @@ def main():
                                    "download_seconds": download,
                                    "upload_MBps": len(data) / upload / 1e6,
                                    "download_MBps": len(data) / download / 1e6})
+                except Exception:
+                    trial_failed = True
+                    raise
                 finally:
-                    blob.delete_blob(timeout=60)
+                    try:
+                        blob.delete_blob(timeout=60)
+                    except Exception as cleanup_exc:
+                        if uploaded and not trial_failed and getattr(cleanup_exc, "status_code", None) != 404:
+                            raise
     except Exception as exc:
         # SDK exceptions can include signed request URLs. Keep credentials out of logs.
         detail = str(getattr(exc, "message", "")).lower()

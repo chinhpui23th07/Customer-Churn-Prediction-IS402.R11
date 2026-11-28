@@ -18,15 +18,15 @@ Chép thư mục `deploy/kkbox` từ workspace Windows lên `/home/azureuser/chu
 bash deploy/kkbox/install_vm.sh
 ```
 
-Script tạo API key ngẫu nhiên trong `/etc/kkbox/api.env` nếu chưa có, cài Caddy từ apt và bật hai systemd service. Nó không in key ra terminal và không thay key khi chạy lại. Không đưa `/etc/kkbox/api.env` vào Git, báo cáo, ảnh hoặc chat. Nếu cần nhập mã vào Web demo, xem trực tiếp trên VM bằng `sudo cat /etc/kkbox/api.env`; che mã trong ảnh. Khi thay key, sửa file đó và `sudo systemctl restart kkbox-api`.
+Script tạo cả hai khóa ngẫu nhiên trong `/etc/kkbox/api.env` nếu chưa có: `KKBOX_API_KEY` (dùng cho demo dự đoán `/v1/predictions*` và `/v1/features`) và `KKBOX_ADMIN_API_KEY` (chỉ dùng cho quản trị `POST /v1/model/reload`; demo key sẽ nhận `401`). Script cài Caddy từ apt, khởi động lại `kkbox-api` và chờ `/ready` trả `status=ready`. Nó không in key ra terminal và không thay key khi chạy lại. Không đưa `/etc/kkbox/api.env` vào Git, báo cáo, ảnh hoặc chat. Nếu cần nhập mã vào Web demo, xem trực tiếp trên VM bằng `sudo cat /etc/kkbox/api.env`; che mã trong ảnh. Khi thay key, sửa file đó và `sudo systemctl restart kkbox-api`.
 
 ## Xác minh
 
 ```bash
 sudo systemctl status kkbox-api --no-pager
 sudo systemctl status caddy --no-pager
-curl -fsS http://127.0.0.1:8000/health
-curl -fsS https://kkboxchurnuit26.eastasia.cloudapp.azure.com/health
+curl -fsS http://127.0.0.1:8000/ready
+curl -fsS https://kkboxchurnuit26.eastasia.cloudapp.azure.com/ready
 ```
 
 Health phải trả `status=ready`, `mode=full`, `model_version=1`. Browser mở `https://kkboxchurnuit26.eastasia.cloudapp.azure.com/demo`; Web gọi API cùng origin. Chỉ dùng mã subscriber giả danh để demo lịch sử với cutoff `2017-01-31` hoặc `2017-02-28`; không trình bày như dự đoán khách hàng hiện tại.
@@ -41,9 +41,11 @@ Workflow deploy tạo báo cáo từ Parquet, audit ETL và báo cáo model full
 
 Để tạo lại báo cáo từ kết quả full có sẵn trên VM, chạy từ checkout chứa mã tạo báo cáo và các đầu ra của pipeline:
 
-    cd ~/churn
-    .venv/bin/python -m venv .venv-kkbox-drift
-    .venv-kkbox-drift/bin/python -m pip install -r requirements-kkbox-drift.txt
-    DO_NOT_TRACK=1 .venv-kkbox-drift/bin/python -m src.kkbox.drift_web_report --require-full
+```bash
+cd ~/churn
+.venv/bin/python -m venv .venv-kkbox-drift
+.venv-kkbox-drift/bin/python -m pip install -r requirements-kkbox-drift.txt
+DO_NOT_TRACK=1 .venv-kkbox-drift/bin/python -m src.kkbox.drift_web_report --require-full
+```
 
 FastAPI đọc các tệp đã tạo trong **data/kkbox_processed/drift_web**. Dùng biến môi trường **KKBOX_DRIFT_REPORT_DIR** để chỉ thư mục khác khi chạy thử.

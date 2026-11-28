@@ -4,6 +4,9 @@ import argparse
 import json
 from pathlib import Path
 
+import matplotlib
+
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.ticker import PercentFormatter
 
@@ -19,7 +22,7 @@ LABELS = {
 
 def save_figure(fig, directory, name):
     fig.savefig(directory / f"{name}.svg")
-    fig.savefig(directory / f"{name}.png", dpi=170)
+    fig.savefig(directory / f"{name}.png", dpi=300)
     plt.close(fig)
 
 
@@ -49,7 +52,7 @@ def main():
     fig, ax = plt.subplots(figsize=(8.5, 4.5), layout="constrained")
     bars = ax.barh([LABELS[name] for name in names], ap,
                    color=[teal if name == names[-1] else blue for name in names], height=.59)
-    ax.bar_label(bars, labels=[f"{value:.4f}".replace(".", ",") for value in ap], padding=5)
+    ax.bar_label(bars, labels=[f"{value:.4f}" for value in ap], padding=5)
     ax.set(xlim=(0, .65), xlabel="PR-AUC", title="So sánh năm mô hình trên tập test tháng 3")
     ax.set_axisbelow(True)
     ax.grid(axis="x", alpha=.22)
@@ -88,7 +91,7 @@ def main():
                 xerr=[row["std_ap_drop"] for row in rows], color=blue, capsize=2)
         ax.axvline(0, color="#777777", linewidth=.8)
         ax.set(title=f'Đặc trưng quan trọng với XGBoost v{importance["model_version"]}',
-               xlabel="Mức giảm PR-AUC sau khi xáo trộn đặc trưng (trung bình ± độ lệch chuẩn)")
+               xlabel="Mức giảm PR-AUC sau khi xáo trộn đặc trưng (trung bình +/- độ lệch chuẩn)")
         ax.grid(axis="x", alpha=.22)
         ax.set_axisbelow(True)
         ax.spines[["top", "right"]].set_visible(False)

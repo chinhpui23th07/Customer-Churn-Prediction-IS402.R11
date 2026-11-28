@@ -9,19 +9,30 @@ from pathlib import Path
 
 import duckdb
 import numpy as np
-import torch
-from catboost import CatBoostClassifier
-from lightgbm import LGBMClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score, precision_recall_curve
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
-from tabm import TabM
-from xgboost import XGBClassifier
 
 from src.kkbox.contract import FEATURE_COLUMNS
 from src.kkbox.train import feature_matrix, f1_threshold, load_period, metrics
+
+MODEL_PACKAGES = {
+    "xgboost": ("xgboost",),
+    "lightgbm": ("lightgbm",),
+    "catboost": ("catboost",),
+    "tabm_mini": ("torch", "tabm"),
+}
+
+
+def selected_package_versions(selected_models) -> dict[str, str]:
+    packages = ["numpy", "scikit-learn"]
+    for name in selected_models:
+        for pkg in MODEL_PACKAGES.get(name, ()):
+            if pkg not in packages:
+                packages.append(pkg)
+    return {pkg: version(pkg) for pkg in packages}
 
 
 def target_threshold(y, probabilities, target_recall):
@@ -32,30 +43,47 @@ def target_threshold(y, probabilities, target_recall):
     return float(thresholds[best])
 
 
-def tree_and_linear_models(threads):
-    def impute():
-        return SimpleImputer(strategy="constant", fill_value=-1, keep_empty_features=True)
-
-    return {
-        "logistic_regression": make_pipeline(
-            impute(), StandardScaler(), LogisticRegression(max_iter=500, class_weight="balanced")
-        ),
-        "xgboost": make_pipeline(
-            impute(),
-            XGBClassifier(n_estimators=180, max_depth=4, learning_rate=0.06, subsample=0.8,
-                          colsample_bytree=0.8, tree_method="hist", n_jobs=threads,
-                          random_state=42, eval_metric="logloss"),
-        ),
-        "lightgbm": LGBMClassifier(n_estimators=240, num_leaves=31, learning_rate=0.05,
-                                   n_jobs=threads, random_state=42, verbosity=-1),
-        "catboost": CatBoostClassifier(iterations=300, depth=6, learning_rate=0.05,
-                                       thread_count=threads, random_seed=42, verbose=False,
-                                       allow_writing_files=False),
+def tree_and_linear_models(threads, selected=None):
+    wanted = set(selected) if selected is not None else {
+        "logistic_regression", "xgboost", "lightgbm", "catboost"
     }
+    models = {}
+    if "logistic_regression" in wanted:
+        models["logistic_regression"] = make_pipeline(
+            SimpleImputer(strategy="median", add_indicator=True, keep_empty_features=True),
+            StandardScaler(),
+            LogisticRegression(max_iter=500, class_weight="balanced"),
+        )
+    if "xgboost" in wanted:
+        from xgboost import XGBClassifier
+
+        models["xgboost"] = XGBClassifier(
+            n_estimators=180, max_depth=4, learning_rate=0.06, subsample=0.8,
+            colsample_bytree=0.8, tree_method="hist", n_jobs=threads,
+            random_state=42, eval_metric="logloss",
+        )
+    if "lightgbm" in wanted:
+        from lightgbm import LGBMClassifier
+
+        models["lightgbm"] = LGBMClassifier(
+            n_estimators=240, num_leaves=31, learning_rate=0.05,
+            n_jobs=threads, random_state=42, verbosity=-1,
+        )
+    if "catboost" in wanted:
+        from catboost import CatBoostClassifier
+
+        models["catboost"] = CatBoostClassifier(
+            iterations=300, depth=6, learning_rate=0.05,
+            thread_count=threads, random_seed=42, verbose=False,
+            allow_writing_files=False,
+        )
+    return models
 
 
 class TabMClassifier:
     def __init__(self, device, epochs):
+        import torch
+
         self.device = torch.device(device)
         self.epochs = epochs
         self.preprocess = make_pipeline(
@@ -64,6 +92,9 @@ class TabMClassifier:
         )
 
     def fit(self, x, y, x_val, y_val):
+        import torch
+        from tabm import TabM
+
         generator = torch.Generator().manual_seed(42)
         torch.manual_seed(42)
         x_tensor = torch.from_numpy(self.preprocess.fit_transform(x)).float()
@@ -98,14 +129,16 @@ class TabMClassifier:
                     break
         self.model.load_state_dict(best_state)
 
-    @torch.inference_mode()
     def predict_score(self, x):
+        import torch
+
         self.model.eval()
-        inputs = torch.from_numpy(self.preprocess.transform(x)).float()
-        return torch.cat([
-            self.model(batch.to(self.device)).sigmoid().mean(dim=1).flatten().cpu()
-            for batch in inputs.split(4096)
-        ]).numpy()
+        with torch.inference_mode():
+            inputs = torch.from_numpy(self.preprocess.transform(x)).float()
+            return torch.cat([
+                self.model(batch.to(self.device)).sigmoid().mean(dim=1).flatten().cpu()
+                for batch in inputs.split(4096)
+            ]).numpy()
 
 
 def main():
@@ -131,7 +164,10 @@ def main():
         parser.error("Recall targets must be between 1 and 100")
     recall_targets = sorted(set(args.recall_targets))
 
-    torch.set_num_threads(args.threads)
+    if "tabm_mini" in args.models:
+        import torch
+
+        torch.set_num_threads(args.threads)
     pattern = (args.features / "**" / "*.parquet").as_posix()
     with duckdb.connect() as connection:
         connection.execute("SET memory_limit='3GB'")
@@ -156,11 +192,10 @@ def main():
         "target_validation_recalls": [target / 100 for target in recall_targets],
         "threads": args.threads,
         "tabm_device": args.tabm_device, "tabm_max_epochs": args.tabm_epochs,
-        "versions": {name: version(name) for name in
-                     ("numpy", "scikit-learn", "xgboost", "lightgbm", "catboost", "torch", "tabm")},
+        "versions": selected_package_versions(args.models),
         "models": {},
     }
-    estimators = tree_and_linear_models(args.threads)
+    estimators = tree_and_linear_models(args.threads, selected=args.models)
     if "tabm_mini" in args.models:
         estimators["tabm_mini"] = TabMClassifier(args.tabm_device, args.tabm_epochs)
     scored = {}

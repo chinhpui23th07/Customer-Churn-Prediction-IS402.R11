@@ -9,18 +9,28 @@ on:
         default: false
         required: true
 
+permissions:
+  contents: read
+
 concurrency:
   group: kkbox-full-pipeline
   cancel-in-progress: false
 
 jobs:
   full-pipeline:
-    if: ${{ inputs.execute_full == true }}
+    if: >-
+      ${{ inputs.execute_full == true && (
+        github.ref == 'refs/heads/feat/kkbox-churn-pipeline-pilot' ||
+        github.ref == 'refs/heads/main' ||
+        github.ref == 'refs/heads/master'
+      ) }}
     runs-on: [self-hosted, linux, x64, kkbox]
     timeout-minutes: 360
     env:
       PYTHONPATH: "."
       SPARK_LOCAL_IP: "127.0.0.1"
+      PYSPARK_PYTHON: python
+      PYSPARK_DRIVER_PYTHON: python
       MLFLOW_DISABLE_AGENT_HINT: "1"
     steps:
       - uses: actions/checkout@v4
@@ -35,6 +45,13 @@ jobs:
         run: python -c 'import shutil; free=shutil.disk_usage(".").free; print(f"Free bytes {free:,}"); assert free >= 30*1024**3, "Need at least 30 GiB free"'
       - name: Install pinned KKBox dependencies
         run: python -m pip install -r requirements-kkbox-azure.txt
+      - name: Validate all KKBox DVC stages
+        run: |
+          dvc dag kkbox_figures_full
+          dvc dag kkbox_feast_full
+          dvc dag kkbox_drift_full
+      - name: Run non-Spark KKBox contract tests
+        run: python -m pytest tests/test_kkbox_*.py --ignore=tests/test_kkbox_features.py -v
       - name: Download, feature ETL, train, register model
         run: dvc repro kkbox_train_full
       - name: Publish cutoff snapshots to Feast

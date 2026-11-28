@@ -1,236 +1,190 @@
-const form = document.getElementById('prediction-form');
-const errorBox = document.getElementById('form-error');
-const submitButton = document.getElementById('submit-button');
-const statusBox = document.getElementById('system-status');
-const statusText = document.getElementById('system-status-text');
-const resultState = document.getElementById('result-state');
+const $ = id => document.getElementById(id);
+const form = $('prediction-form'), manualForm = $('manual-form'), batchForm = $('batch-form');
+const errorBox = $('form-error'), statusBox = $('system-status'), statusText = $('system-status-text');
+const resultPanel = $('result-panel'), resultState = $('result-state');
+const featureOutput = $('feature-output'), batchOutput = $('batch-output');
 const riskLabels = {low: 'RỦI RO THẤP', medium: 'RỦI RO TRUNG BÌNH', high: 'RỦI RO CAO'};
-const maxUint64 = 18446744073709551615n;
-const featureLabels = {
-  txn_count_30d: 'Số giao dịch 30 ngày', paid_amount_30d: 'Số tiền thanh toán 30 ngày',
-  cancel_count_90d: 'Số lần hủy 90 ngày', days_since_last_txn: 'Ngày từ giao dịch cuối',
-  last_auto_renew: 'Tự gia hạn gần nhất (0/1)', days_until_expiry: 'Ngày đến hạn thuê bao',
-  active_days_30d: 'Số ngày nghe 30 ngày', listening_secs_30d: 'Giây nghe 30 ngày',
-  days_since_last_listen: 'Ngày từ lần nghe cuối', registration_tenure_days: 'Ngày từ khi đăng ký',
-  has_txn_history: 'Có lịch sử giao dịch (0/1)', has_listening_history: 'Có lịch sử nghe (0/1)'
-};
-const featureNames = Object.keys(featureLabels);
-const modes = {manual: document.getElementById('manual-form'), batch: document.getElementById('batch-form'), lookup: form};
-const featureOutput = document.getElementById('feature-output');
-const batchOutput = document.getElementById('batch-output');
+const featureNames = Object.keys(FEATURE_META);
+const modes = {manual: manualForm, batch: batchForm, lookup: form};
+let activeMode = 'lookup', activeController = null;
 
 for (const name of featureNames) {
-  const field = document.createElement('div');
-  field.className = 'field';
-  const label = document.createElement('label');
-  label.htmlFor = 'feature-' + name;
-  label.textContent = featureLabels[name];
+  const [text, min, max, step, isInt] = FEATURE_META[name];
+  const field = document.createElement('div'); field.className = 'field';
+  const label = document.createElement('label'); label.htmlFor = 'feature-' + name; label.textContent = text;
   const input = document.createElement('input');
-  input.id = label.htmlFor;
-  input.type = 'number';
-  input.step = 'any';
-  input.placeholder = name;
-  field.append(label, input);
-  document.getElementById('manual-fields').append(field);
+  Object.assign(input, {id: label.htmlFor, type: 'number', min: String(min), max: String(max), step: String(step), placeholder: name});
+  input.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if ('eE+'.includes(e.key) || (min >= 0 && e.key === '-') || (isInt && '.,'.includes(e.key))) e.preventDefault();
+  });
+  field.append(label, input); $('manual-fields').append(field);
+}
+
+function resetResultView() {
+  $('result-empty').hidden = false; $('result-data').hidden = true;
+  featureOutput.hidden = true; batchOutput.hidden = true;
+  resultState.textContent = 'ĐANG CHỜ DỮ LIỆU'; resultState.classList.remove('active');
 }
 
 document.querySelectorAll('.mode-tabs [role="tab"]').forEach(tab => tab.addEventListener('click', () => {
-  for (const [mode, panel] of Object.entries(modes)) panel.hidden = mode !== tab.dataset.mode;
-  document.querySelectorAll('.mode-tabs [role="tab"]').forEach(item => item.setAttribute('aria-selected', String(item === tab)));
-  clearError();
+  if (activeController) { activeController.abort(); activeController = null; }
+  activeMode = tab.dataset.mode;
+  for (const [m, panel] of Object.entries(modes)) panel.hidden = m !== activeMode;
+  document.querySelectorAll('.mode-tabs [role="tab"]').forEach(i => i.setAttribute('aria-selected', String(i === tab)));
+  clearError(); resetResultView();
 }));
 
-function validSubscriberKey(value) {
-  return /^(0|[1-9][0-9]*)$/.test(value) && value.length <= 20 && BigInt(value) <= maxUint64;
-}
+$('api-key').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); modes[activeMode].requestSubmit(); }
+});
 
-function showError(message) {
-  errorBox.textContent = message;
-  errorBox.hidden = false;
-  // Never leave the previous customer's result next to a new error.
-  document.getElementById('result-data').hidden = featureOutput.hidden = batchOutput.hidden = true;
-  document.getElementById('result-empty').hidden = false;
+const clearError = () => { errorBox.hidden = true; errorBox.textContent = ''; };
+function showError(msg) {
+  resetResultView();
+  errorBox.textContent = msg; errorBox.hidden = false;
   resultState.textContent = 'CẦN KIỂM TRA INPUT';
-  resultState.classList.remove('active');
 }
 
-function clearError() {
-  errorBox.hidden = true;
-  errorBox.textContent = '';
-}
-
-function explainHttpError(response, data) {
-  if (response.status === 401) return 'Mã truy cập demo chưa đúng. Hãy kiểm tra và thử lại.';
-  if (response.status === 404) return 'Không có snapshot của khách hàng này tại ngày chốt đã chọn.';
-  const rangeError = response.status === 422 && Array.isArray(data.detail) && data.detail[0]?.msg?.includes('must be');
-  if (rangeError) return 'Feature ngoài phạm vi hợp lệ: ' + data.detail[0].msg.replace('Value error, ', '');
-  if (response.status === 422) return 'Subscriber key hoặc ngày chốt không hợp lệ.';
-  if (response.status === 429) return 'Gọi API quá nhiều lần trong 1 phút. Hãy đợi rồi thử lại.';
-  if (response.status === 503) return 'Model hoặc Feature Store chưa sẵn sàng. Hãy kiểm tra trạng thái hệ thống.';
-  if (typeof data.detail === 'string') return data.detail;
-  return 'API trả về lỗi HTTP ' + response.status + '.';
+function readApiKey() {
+  const key = $('api-key').value;
+  if (!key) { showError('Hãy nhập mã truy cập demo.'); return null; }
+  if (!validAsciiKey(key)) { showError('Mã truy cập demo chỉ được chứa ký tự ASCII hợp lệ.'); return null; }
+  return key;
 }
 
 function renderResult(data) {
-  const probability = Number(data.churn_probability);
-  if (!Number.isFinite(probability) || probability < 0 || probability > 1 ||
-      !Object.hasOwn(riskLabels, data.risk_level) || ![0, 1].includes(data.prediction)) {
+  const prob = Number(data.churn_probability);
+  if (!Number.isFinite(prob) || prob < 0 || prob > 1 || !Object.hasOwn(riskLabels, data.risk_level) || ![0, 1].includes(data.prediction)) {
     throw new Error('Phản hồi API không đúng định dạng dự đoán.');
   }
-  const percent = probability * 100;
-  document.getElementById('result-empty').hidden = true;
-  document.getElementById('result-data').hidden = false;
-  batchOutput.hidden = true;
-  document.getElementById('score-ring').style.setProperty('--score', percent + '%');
-  document.getElementById('score-value').textContent = percent.toFixed(1) + '%';
-  document.getElementById('meter-fill').style.width = percent + '%';
-  document.getElementById('prediction-label').textContent = data.prediction === 1 ? 'Có nguy cơ rời bỏ' : 'Dự đoán tiếp tục';
-  const badge = document.getElementById('risk-badge');
-  badge.className = 'risk-badge ' + data.risk_level;
-  badge.textContent = riskLabels[data.risk_level];
-  document.getElementById('result-cutoff').textContent = data.as_of_date || 'Kịch bản giả định';
-  document.getElementById('result-model').textContent = String(data.model_version);
-  document.getElementById('result-feature').textContent = String(data.feature_version);
-  document.getElementById('result-mode').textContent = data.prediction_mode === 'manual_scenario' ? 'Nhập feature' : 'Phát lại lịch sử';
-  document.getElementById('result-disclaimer').textContent = data.prediction_mode === 'manual_scenario'
+  const pct = prob * 100;
+  $('result-empty').hidden = true; $('result-data').hidden = false; batchOutput.hidden = true;
+  $('score-ring').style.setProperty('--score', pct + '%');
+  $('score-value').textContent = pct.toFixed(1) + '%'; $('meter-fill').style.width = pct + '%';
+  $('prediction-label').textContent = data.prediction === 1 ? 'Có nguy cơ rời bỏ' : 'Dự đoán tiếp tục';
+  const badge = $('risk-badge'); badge.className = 'risk-badge ' + data.risk_level; badge.textContent = riskLabels[data.risk_level];
+  $('result-cutoff').textContent = data.as_of_date || 'Kịch bản giả định';
+  $('result-model').textContent = String(data.model_version); $('result-feature').textContent = String(data.feature_version);
+  $('result-mode').textContent = data.prediction_mode === 'manual_scenario' ? 'Nhập feature' : 'Phát lại lịch sử';
+  $('result-disclaimer').textContent = data.prediction_mode === 'manual_scenario'
     ? 'Kịch bản nhập tay có thể thiếu feature và không đại diện cho một khách hàng thật trong dataset.'
     : 'Xác suất của mô hình tại cutoff đã chọn; không phải nhãn churn thật hoặc cam kết khách hàng sẽ rời bỏ.';
-  resultState.textContent = 'DỰ ĐOÁN HOÀN TẤT';
-  resultState.classList.add('active');
+  resultState.textContent = 'DỰ ĐOÁN HOÀN TẤT'; resultState.classList.add('active');
+  resultPanel.scrollIntoView({behavior: 'smooth', block: 'nearest'});
 }
 
-async function postJson(path, body, apiKey, timeoutMs = 30000) {
-  // HTTP headers only carry ASCII; fetch() would throw a raw English TypeError otherwise.
-  if (!/^[\x21-\x7E]+$/.test(apiKey)) throw new Error('Mã truy cập chỉ gồm chữ không dấu, số và ký hiệu, không có khoảng trắng.');
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+async function postJson(path, body, apiKey, signal, timeoutMs = 30000) {
+  const ctrl = new AbortController(), onAbort = () => ctrl.abort();
+  signal?.addEventListener('abort', onAbort, {once: true});
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const response = await fetch(path, {
+    const res = await fetch(path, {
       method: 'POST', headers: {'content-type': 'application/json', 'x-api-key': apiKey},
-      body: JSON.stringify(body), signal: controller.signal
+      body: JSON.stringify(body), signal: ctrl.signal
     });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(explainHttpError(response, data));
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(explainHttpError(res, data));
     return data;
-  } finally { clearTimeout(timeout); }
+  } finally { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); }
 }
 
 function addDataTable(target, rows, headings) {
-  const table = document.createElement('table');
-  const head = table.createTHead().insertRow();
-  for (const title of headings) { const cell = document.createElement('th'); cell.textContent = title; head.append(cell); }
+  const table = document.createElement('table'), head = table.createTHead().insertRow();
+  headings.forEach(t => { const th = document.createElement('th'); th.textContent = t; head.append(th); });
   const body = table.createTBody();
-  for (const row of rows) {
-    const line = body.insertRow();
-    for (const value of row) { const cell = line.insertCell(); cell.textContent = String(value ?? '—'); }
-  }
-  target.replaceChildren(table);
-  target.hidden = false;
+  rows.forEach(r => { const tr = body.insertRow(); r.forEach(v => { const td = tr.insertCell(); td.textContent = String(v ?? '-'); }); });
+  target.replaceChildren(table); target.hidden = false;
 }
-
-function apiKeyValue() { return document.getElementById('api-key').value; }
 
 async function checkHealth() {
+  const kicker = $('source-kicker'), desc = $('source-desc');
   try {
-    const response = await fetch('/health', {cache: 'no-store'});
-    if (!response.ok) throw new Error('Health request failed');
-    const data = await response.json();
-    statusBox.classList.toggle('ready', data.status === 'ready');
-    statusBox.classList.toggle('degraded', data.status !== 'ready');
-    statusText.textContent = data.status === 'ready'
-      ? (data.mode === 'pilot' ? 'PILOT' : 'FULL') + ' · MODEL ' + data.model_version
-      : 'MODEL CHƯA SẴN SÀNG';
+    const res = await fetch('/ready', {cache: 'no-store'}), data = await res.json().catch(() => ({}));
+    const ready = res.ok && data.status === 'ready';
+    statusBox.classList.toggle('ready', ready); statusBox.classList.toggle('degraded', !ready);
+    statusText.textContent = ready ? (data.mode === 'pilot' ? 'PILOT' : 'FULL') + ' - MODEL ' + data.model_version : 'MODEL CHƯA SẴN SÀNG';
+    kicker.textContent = ready ? (data.mode === 'pilot' ? 'DATASET / PILOT RUN' : 'DATASET / FULL RUN') : 'DATASET / OFFLINE';
+    desc.textContent = !ready
+      ? 'API đang ở trạng thái chưa sẵn sàng; hãy kiểm tra model và Feature Store trên Azure VM.'
+      : data.mode === 'pilot'
+        ? 'Đang phục vụ mô hình pilot kiểm tra luồng; không dùng làm kết quả cuối.'
+        : 'Đã xử lý đủ 32 file trên Azure VM; kiểm chứng qua ETL audit.';
   } catch {
-    statusBox.classList.add('degraded');
-    statusText.textContent = 'KHÔNG KẾT NỐI API';
+    statusBox.classList.remove('ready'); statusBox.classList.add('degraded');
+    statusText.textContent = 'KHÔNG KẾT NỐI API'; kicker.textContent = 'DATASET / OFFLINE';
+    desc.textContent = 'Không thể kết nối tới /ready của API; hãy kiểm tra dịch vụ kkbox-api.';
   }
 }
 
-form.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  clearError();
-  const subscriber_key = document.getElementById('subscriber-key').value.trim();
-  const as_of_date = document.getElementById('as-of-date').value;
-  const apiKey = apiKeyValue();
-  if (!validSubscriberKey(subscriber_key)) return showError('Subscriber key phải là chuỗi số thập phân chuẩn trong phạm vi uint64.');
-  if (!['2017-01-31', '2017-02-28'].includes(as_of_date)) return showError('Ngày chốt không được hỗ trợ.');
-  if (!apiKey) return showError('Hãy nhập mã truy cập demo.');
-  submitButton.disabled = true;
-  submitButton.firstElementChild.textContent = 'Đang tính toán...';
-  resultState.textContent = 'ĐANG TRUY VẤN API';
-  resultState.classList.remove('active');
-  try {
-    const payload = {subscriber_key, as_of_date};
-    const features = await postJson('/v1/features', payload, apiKey);
-    const prediction = await postJson('/v1/predictions', payload, apiKey);
-    renderResult(prediction);
-    addDataTable(featureOutput, Object.entries(features.features).map(([name, value]) => [featureLabels[name], value]), ['Feature từ Feast', 'Giá trị']);
-    featureOutput.prepend(Object.assign(document.createElement('p'), {textContent: `Đã tra ${featureNames.length} feature · thiếu ${features.missing_count} giá trị` }));
-  } catch (error) {
-    showError(error.name === 'AbortError' ? 'API phản hồi quá lâu. Hãy thử lại.' : error.message || 'Không thể kết nối API.');
+async function runWithButton(btn, loading, idle, task) {
+  if (activeController) activeController.abort();
+  const ctrl = new AbortController(); activeController = ctrl;
+  btn.disabled = true; btn.firstElementChild.textContent = loading;
+  resultState.textContent = 'ĐANG TRUY VẤN API'; resultState.classList.remove('active');
+  try { await task(ctrl.signal); }
+  catch (err) {
+    if (activeController === ctrl) {
+      showError(err.name === 'AbortError' ? 'API phản hồi quá lâu hoặc đã hủy. Hãy thử lại.' : err.message || 'Không thể kết nối API.');
+    }
   } finally {
-    submitButton.disabled = false;
-    submitButton.firstElementChild.textContent = 'Chạy dự đoán';
+    btn.disabled = false; btn.firstElementChild.textContent = idle;
+    if (activeController === ctrl) activeController = null;
   }
+}
+
+form.addEventListener('submit', async e => {
+  e.preventDefault(); clearError();
+  const subscriber_key = $('subscriber-key').value.trim(), as_of_date = $('as-of-date').value, apiKey = readApiKey();
+  if (!apiKey) return;
+  if (!validSubscriberKey(subscriber_key)) return showError('Subscriber key phải là chuỗi số thập phân chuẩn trong phạm vi uint64.');
+  if (!VALID_CUTOFFS.includes(as_of_date)) return showError('Ngày chốt không được hỗ trợ.');
+  await runWithButton($('submit-button'), 'Đang tính toán...', 'Chạy dự đoán', async sig => {
+    const payload = {subscriber_key, as_of_date};
+    const [feats, pred] = await Promise.all([postJson('/v1/features', payload, apiKey, sig), postJson('/v1/predictions', payload, apiKey, sig)]);
+    renderResult(pred);
+    addDataTable(featureOutput, Object.entries(feats.features).map(([k, v]) => [FEATURE_META[k]?.[0] || k, v]), ['Feature từ Feast', 'Giá trị']);
+    featureOutput.prepend(Object.assign(document.createElement('p'), {textContent: `Đã tra ${featureNames.length} feature - thiếu ${feats.missing_count} giá trị`}));
+  });
 });
 
-document.getElementById('manual-form').addEventListener('submit', async event => {
-  event.preventDefault(); clearError(); featureOutput.hidden = true;
-  const apiKey = apiKeyValue();
-  if (!apiKey) return showError('Hãy nhập mã truy cập demo.');
+manualForm.addEventListener('submit', async e => {
+  e.preventDefault(); clearError(); featureOutput.hidden = true;
+  const apiKey = readApiKey(); if (!apiKey) return;
   const features = {};
   for (const name of featureNames) {
-    const input = document.getElementById('feature-' + name);
-    if (input.validity.badInput) return showError('Feature ' + name + ' không phải là số hợp lệ.');
-    const value = input.value.trim();
-    features[name] = value === '' ? null : Number(value);
-    if (value !== '' && !Number.isFinite(features[name])) return showError('Feature ' + name + ' phải là số hữu hạn.');
+    const el = $('feature-' + name), [label, min, max, , isInt] = FEATURE_META[name];
+    if (el.validity.badInput) return showError(label + ' chứa giá trị không phải số hợp lệ.');
+    const raw = el.value.trim();
+    if (raw === '') { features[name] = null; continue; }
+    const num = Number(raw);
+    if (!Number.isFinite(num) || num < min || num > max) return showError(`${label} phải nằm trong khoảng [${min}, ${max}].`);
+    if (isInt && !Number.isInteger(num)) return showError(label + ' phải là số nguyên.');
+    features[name] = num;
   }
-  if (Object.values(features).every(value => value === null)) return showError('Hãy nhập ít nhất một feature.');
-  const button = event.currentTarget.querySelector('button[type="submit"]'); button.disabled = true;
-  try { renderResult(await postJson('/v1/predictions/manual', {features}, apiKey)); }
-  catch (error) { showError(error.message || 'Không thể kết nối API.'); }
-  finally { button.disabled = false; }
+  if (Object.values(features).every(v => v === null)) return showError('Hãy nhập ít nhất một feature.');
+  await runWithButton($('manual-submit'), 'Đang tính toán...', 'Dự đoán kịch bản', async sig => {
+    renderResult(await postJson('/v1/predictions/manual', {features}, apiKey, sig));
+  });
 });
 
-function parseBatchCsv(text) {
-  // Accept "," or ";" (Excel with Vietnamese/European locale), quotes, spaces, one trailing delimiter, blank lines.
-  const lines = text.replace(/^﻿/, '').split(/\r?\n/).filter(line => line.trim());
-  const delimiter = (lines[0] || '').includes(';') ? ';' : ',';
-  const cellsOf = line => line.split(delimiter).map(value => value.trim().replace(/^"(.*)"$/, '$1').trim())
-    .filter((value, index, all) => value || index < all.length - 1);
-  if (cellsOf(lines.shift() || '').join(',') !== 'subscriber_key,as_of_date')
-    throw new Error('CSV phải bắt đầu bằng subscriber_key,as_of_date (dấu phẩy hoặc chấm phẩy).');
-  if (!lines.length || lines.length > 100) throw new Error('CSV cần từ 1 đến 100 dòng dữ liệu.');
-  return lines.map((line, index) => {
-    const cells = cellsOf(line);
-    if (cells.length !== 2 || !validSubscriberKey(cells[0]) || !['2017-01-31', '2017-02-28'].includes(cells[1]))
-      throw new Error('Dòng dữ liệu thứ ' + (index + 1) + ' không hợp lệ.');
-    return {subscriber_key: cells[0], as_of_date: cells[1]};
-  });
-}
-
-document.getElementById('batch-form').addEventListener('submit', async event => {
-  event.preventDefault(); clearError(); featureOutput.hidden = true;
-  const apiKey = apiKeyValue();
-  const file = document.getElementById('batch-file').files[0];
-  if (!apiKey) return showError('Hãy nhập mã truy cập demo.');
+batchForm.addEventListener('submit', async e => {
+  e.preventDefault(); clearError(); featureOutput.hidden = true;
+  const apiKey = readApiKey(); if (!apiKey) return;
+  const file = $('batch-file').files[0];
   if (!file) return showError('Hãy chọn tệp CSV.');
   if (file.size > 256 * 1024) return showError('CSV vượt giới hạn 256 KiB.');
-  const button = event.currentTarget.querySelector('button[type="submit"]'); button.disabled = true;
-  try {
-    const items = parseBatchCsv(await file.text());
-    const data = await postJson('/v1/predictions/batch', {items}, apiKey, 120000);
-    document.getElementById('result-empty').hidden = true;
-    document.getElementById('result-data').hidden = true;
-    addDataTable(batchOutput, data.results.map(item => [item.row, item.subscriber_key, item.as_of_date,
-      item.result ? (item.result.churn_probability * 100).toFixed(1) + '%' : '—',
-      item.result ? (item.result.prediction === 1 ? 'Rời bỏ' : 'Tiếp tục') : item.error,
-      item.result?.model_version || '—']), ['Dòng', 'Subscriber key', 'Ngày chốt', 'Xác suất', 'Kết quả', 'Model']);
-    batchOutput.prepend(Object.assign(document.createElement('p'), {textContent: `Tổng ${data.total} · thành công ${data.succeeded} · thiếu snapshot ${data.failed}`}));
+  await runWithButton($('batch-submit'), 'Đang xử lý CSV...', 'Dự đoán hàng loạt', async sig => {
+    const data = await postJson('/v1/predictions/batch', {items: parseBatchCsv(await file.text())}, apiKey, sig, 120000);
+    $('result-empty').hidden = true; $('result-data').hidden = true;
+    addDataTable(batchOutput, data.results.map(i => [i.row, i.subscriber_key, i.as_of_date,
+      i.result ? (i.result.churn_probability * 100).toFixed(1) + '%' : '-',
+      i.result ? (i.result.prediction === 1 ? 'Rời bỏ' : 'Tiếp tục') : i.error,
+      i.result?.model_version || '-']), ['Dòng', 'Subscriber key', 'Ngày chốt', 'Xác suất', 'Kết quả', 'Model']);
+    batchOutput.prepend(Object.assign(document.createElement('p'), {textContent: `Tổng ${data.total} - thành công ${data.succeeded} - lỗi ${data.failed}`}));
     resultState.textContent = 'BATCH HOÀN TẤT'; resultState.classList.add('active');
-  } catch (error) { showError(error.message || 'Không thể xử lý CSV.'); }
-  finally { button.disabled = false; }
+    resultPanel.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+  });
 });
 
 checkHealth();
