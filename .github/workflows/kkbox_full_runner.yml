@@ -22,6 +22,8 @@ jobs:
       PYTHONPATH: "."
       SPARK_LOCAL_IP: "127.0.0.1"
       MLFLOW_DISABLE_AGENT_HINT: "1"
+      # Same registry the API reads, so the gate compares against the model really serving and rollout can switch it.
+      MLFLOW_TRACKING_URI: sqlite:////home/azureuser/churn/data/kkbox_models/mlflow.db
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -39,6 +41,12 @@ jobs:
         run: dvc repro kkbox_train_full
       - name: Publish cutoff snapshots to Feast
         run: dvc repro kkbox_feast_full
+      - name: Reload the API and smoke-test a newly promoted champion (rolls the alias back on failure)
+        # Prints KEPT_CHAMPION and does nothing when the gate in train.py rejected the candidate.
+        env:
+          KKBOX_API_KEY: ${{ secrets.KKBOX_API_KEY }}
+          KKBOX_ADMIN_API_KEY: ${{ secrets.KKBOX_ADMIN_API_KEY }}
+        run: python -m src.kkbox.rollout
       - name: Compare February and March feature distributions
         run: dvc repro kkbox_drift_full
       - name: Verify full-source audit

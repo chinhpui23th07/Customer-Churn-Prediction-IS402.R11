@@ -6,6 +6,7 @@ import hmac
 import json
 import math
 import os
+import threading
 import time
 from functools import lru_cache
 from pathlib import Path
@@ -221,8 +222,33 @@ RATE_LIMIT_PER_MINUTE = 60
 _rate_window = {"minute": 0, "counts": {}}
 
 
+_log_lock = threading.Lock()
+
+
+def log_event(event: dict) -> None:
+    """Append one JSON line for the monitor; a full disk must never fail a prediction."""
+    # shortcut: one append-only file with no rotation; add logrotate on the VM when traffic grows.
+    path = Path(os.getenv("KKBOX_EVENT_LOG", "data/kkbox_logs/api_events.jsonl"))
+    line = json.dumps({"ts": round(time.time(), 3), **event}, separators=(",", ":"))
+    try:
+        with _log_lock:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("a", encoding="utf-8") as handle:
+                handle.write(line + "\n")
+    except OSError:
+        pass
+
+
+def serving_version() -> str | None:
+    # Read only an already-loaded model: logging must not trigger a slow MLflow load.
+    if not load_model.cache_info().currsize:
+        return None
+    return str(load_model()[1]["model_version"])
+
+
 @app.middleware("http")
 async def protect(request: Request, call_next):
+    started = time.perf_counter()
     if request.url.path.startswith("/v1/"):
         minute = int(time.time() // 60)
         if minute != _rate_window["minute"]:
@@ -232,8 +258,22 @@ async def protect(request: Request, call_next):
         client = client.split(",")[0].strip()
         _rate_window["counts"][client] = _rate_window["counts"].get(client, 0) + 1
         if _rate_window["counts"][client] > RATE_LIMIT_PER_MINUTE:
+            log_event({"event": "request", "path": request.url.path, "status": 429,
+                       "latency_ms": round((time.perf_counter() - started) * 1000, 2),
+                       "model_version": serving_version()})
             return JSONResponse({"detail": "Too many requests"}, status_code=429, headers={"Retry-After": "60"})
-    response = await call_next(request)
+    try:
+        response = await call_next(request)
+    except Exception:
+        if request.url.path.startswith("/v1/"):
+            log_event({"event": "request", "path": request.url.path, "status": 500,
+                       "latency_ms": round((time.perf_counter() - started) * 1000, 2),
+                       "model_version": serving_version()})
+        raise
+    if request.url.path.startswith("/v1/"):
+        log_event({"event": "request", "path": request.url.path, "status": response.status_code,
+                   "latency_ms": round((time.perf_counter() - started) * 1000, 2),
+                   "model_version": serving_version()})
     response.headers.update(SECURITY_HEADERS)
     if request.url.path.startswith("/v1/"):
         response.headers["Cache-Control"] = "no-store"
@@ -310,6 +350,13 @@ def predict(payload: PredictionRequest, x_api_key: str | None = Header(default=N
     vector = np.array([[np.nan if value is None else float(value) for value in values]], dtype=np.float32)
     probability = float(model.predict_proba(vector)[0, 1])
     prediction, risk_level = score(probability, metadata)
+    # Key + cutoff let the monitor join real labels later; features feed production drift checks.
+    log_event({"event": "prediction", "mode": "historical_replay",
+               "model_version": str(metadata["model_version"]),
+               "subscriber_key": payload.subscriber_key, "as_of_date": payload.as_of_date,
+               "probability": round(probability, 6), "prediction": prediction,
+               "features": {name: None if value is None else float(value)
+                            for name, value in zip(FEATURE_COLUMNS, values)}})
     return PredictionResponse(
         subscriber_key=payload.subscriber_key,
         as_of_date=payload.as_of_date,
@@ -348,6 +395,10 @@ def predict_manual(payload: ManualPredictionRequest, x_api_key: str | None = Hea
                         for name in FEATURE_COLUMNS]], dtype=np.float32)
     probability = float(model.predict_proba(vector)[0, 1])
     prediction, risk_level = score(probability, metadata)
+    # Manual inputs are invented scenarios, so they stay out of drift (no features logged).
+    log_event({"event": "prediction", "mode": "manual_scenario",
+               "model_version": str(metadata["model_version"]),
+               "probability": round(probability, 6), "prediction": prediction})
     return ManualPredictionResponse(prediction=prediction,
                                     churn_probability=round(probability, 6), risk_level=risk_level,
                                     model_version=str(metadata["model_version"]),

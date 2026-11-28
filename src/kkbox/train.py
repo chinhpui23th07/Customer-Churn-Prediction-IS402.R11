@@ -13,6 +13,7 @@ import joblib
 import mlflow
 import mlflow.sklearn
 import numpy as np
+from mlflow.exceptions import MlflowException
 from mlflow.tracking import MlflowClient
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
@@ -75,6 +76,37 @@ def f1_threshold(y, probabilities) -> float:
     return float(thresholds[int(np.argmax(scores))])
 
 
+def current_champion(client: MlflowClient) -> dict | None:
+    """Load the model serving now, or None when no champion alias exists yet."""
+    try:
+        version = client.get_model_version_by_alias("KKBoxChurn", "champion")
+    except MlflowException:
+        return None
+    tags = version.tags or {}
+    champion = {"version": str(version.version), "run_id": version.run_id,
+                "feature_version": tags.get("feature_version")}
+    if champion["feature_version"] != FEATURE_VERSION:
+        return champion  # the API refuses this model anyway, so there is nothing to compare
+    champion.update(
+        name=client.get_run(version.run_id).data.params.get("algorithm", "unknown"),
+        pipeline=mlflow.sklearn.load_model(f"models:/KKBoxChurn/{version.version}"),
+        threshold=float(tags["classification_threshold"]),
+        risk_medium=float(tags["risk_medium_threshold"]),
+        risk_high=float(tags["risk_high_threshold"]))
+    return champion
+
+
+def promotion_decision(candidate_pr_auc: float, champion: dict | None, min_gain: float) -> tuple[str, str]:
+    """Promote only when the candidate is at least `min_gain` better on the same validation rows."""
+    if champion is None:
+        return "promoted", "no_champion_yet"
+    if champion["feature_version"] != FEATURE_VERSION:
+        return "promoted", "champion_incompatible_with_serving_contract"
+    if candidate_pr_auc >= champion["validation_pr_auc"] + min_gain:
+        return "promoted", "candidate_meets_champion"
+    return "rejected", "candidate_below_champion"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--features", type=Path, default=Path("data/kkbox_processed/features"))
@@ -82,6 +114,8 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=Path("data/kkbox_models"))
     parser.add_argument("--report", type=Path, default=Path("docs/experiments/kkbox_model_report.json"))
     parser.add_argument("--mode", choices=["pilot", "full"], default="pilot")
+    parser.add_argument("--min-gain", type=float, default=0.0,
+                        help="Validation PR-AUC the candidate must add over the champion to replace it")
     args = parser.parse_args()
 
     audit = json.loads(args.etl_audit.read_text(encoding="utf-8"))
@@ -145,36 +179,61 @@ def main() -> None:
 
     winner_name = max(runs, key=lambda name: runs[name]["validation"]["pr_auc"])
     winner = runs[winner_name]
-    test_probabilities = winner["pipeline"].predict_proba(x_test)[:, 1]
-    test_metrics = metrics(y_test, test_probabilities, winner["threshold"])
-    val_probabilities = winner["pipeline"].predict_proba(x_val)[:, 1]
-    risk_medium, risk_high = (float(value) for value in np.quantile(val_probabilities, [0.5, 0.9]))
-    model_version = f"pilot-{winner['run_id'][:8]}"
+    candidate_val = winner["pipeline"].predict_proba(x_val)[:, 1]
+    risk_medium, risk_high = (float(value) for value in np.quantile(candidate_val, [0.5, 0.9]))
+    # `serving` is the model the API will load after this run; every artifact below describes it.
+    serving = {"name": winner_name, "pipeline": winner["pipeline"], "run_id": winner["run_id"],
+               "threshold": winner["threshold"], "risk_medium": risk_medium, "risk_high": risk_high,
+               "version": f"pilot-{winner['run_id'][:8]}"}
+    promotion = None
     if args.mode == "full":
-        registered = mlflow.register_model(winner["model_uri"], "KKBoxChurn")
         client = MlflowClient()
+        champion = current_champion(client)
+        if champion and "pipeline" in champion:
+            # Hash split is fixed per subscriber, so the champion never trained on these rows either.
+            champion["validation_pr_auc"] = round(float(average_precision_score(
+                y_val, champion["pipeline"].predict_proba(x_val)[:, 1])), 6)
+        registered = mlflow.register_model(winner["model_uri"], "KKBoxChurn")
+        decision, reason = promotion_decision(winner["validation"]["pr_auc"], champion, args.min_gain)
         version_tags = {
             "feature_version": FEATURE_VERSION,
             "source_revision_sha": audit["source_revision_sha"],
             "classification_threshold": str(winner["threshold"]),
             "risk_medium_threshold": str(risk_medium),
             "risk_high_threshold": str(risk_high),
+            "promotion": decision, "promotion_reason": reason,
         }
         for key, value in version_tags.items():
             client.set_model_version_tag("KKBoxChurn", registered.version, key, value)
-        client.set_registered_model_alias("KKBoxChurn", "champion", registered.version)
-        model_version = registered.version
+        promotion = {
+            "decision": decision, "reason": reason, "min_gain": args.min_gain,
+            "candidate_version": str(registered.version),
+            "candidate_validation_pr_auc": winner["validation"]["pr_auc"],
+            "previous_champion_version": champion["version"] if champion else None,
+            "previous_champion_validation_pr_auc": champion.get("validation_pr_auc") if champion else None,
+        }
+        if decision == "promoted":
+            client.set_registered_model_alias("KKBoxChurn", "champion", registered.version)
+            serving["version"] = str(registered.version)
+        else:
+            serving = {key: champion[key] for key in
+                       ("name", "pipeline", "run_id", "threshold", "risk_medium", "risk_high", "version")}
+        print(json.dumps({"promotion": promotion}, indent=2))
+    test_probabilities = serving["pipeline"].predict_proba(x_test)[:, 1]
+    test_metrics = metrics(y_test, test_probabilities, serving["threshold"])
+    val_probabilities = serving["pipeline"].predict_proba(x_val)[:, 1]
     artifact_name = "pilot_model.joblib" if args.mode == "pilot" else "champion_model.joblib"
-    joblib.dump(winner["pipeline"], args.output / artifact_name)
+    joblib.dump(serving["pipeline"], args.output / artifact_name)
     report = {
-        "mode": args.mode, "model": winner_name, "model_version": model_version,
-        "mlflow_run_id": winner["run_id"], "feature_version": FEATURE_VERSION,
+        "mode": args.mode, "model": serving["name"], "model_version": serving["version"],
+        "mlflow_run_id": serving["run_id"], "feature_version": FEATURE_VERSION,
         "source_revision_sha": audit["source_revision_sha"],
         "feature_columns": FEATURE_COLUMNS,
-        "classification_threshold": winner["threshold"],
-        "risk_medium_threshold": risk_medium, "risk_high_threshold": risk_high,
+        "classification_threshold": serving["threshold"],
+        "risk_medium_threshold": serving["risk_medium"], "risk_high_threshold": serving["risk_high"],
         "train_rows": len(y_train), "validation_rows": len(y_val), "test_rows": len(y_test),
         "candidate_validation": {name: run["validation"] for name, run in runs.items()},
+        "promotion": promotion,
         "validation_pr_curve": pr_curve_points(y_val, val_probabilities),
         "test": test_metrics,
         "test_pr_curve": pr_curve_points(y_test, test_probabilities),

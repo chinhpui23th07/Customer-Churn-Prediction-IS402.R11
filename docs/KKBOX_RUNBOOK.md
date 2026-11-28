@@ -64,6 +64,16 @@ Lệnh ETL chạy trong terminal/tmux nhưng Spark 3.5.7 mặc định vẫn m�
 
 API full lấy model từ alias MLflow `KKBoxChurn@champion`, cùng ngưỡng dự đoán/rủi ro được gắn vào model version. Sau khi đổi alias để rollback, gọi `POST /v1/model/reload` với `x-api-key` bằng **mã admin riêng** `KKBOX_ADMIN_API_KEY` (thêm vào `/etc/kkbox/api.env`, không dùng mã demo) để nạp phiên bản mới; thiếu biến này thì endpoint trả 503 và chỉ còn cách `sudo systemctl restart kkbox-api`. Endpoint này không xuất hiện trong Swagger công khai.
 
+### Vòng vận hành sau deploy (gate, log, giám sát, retrain, rollback)
+
+1. **Gate champion/challenger** (`src/kkbox/train.py`). Ở `--mode full`, model `champion` hiện tại được chấm lại trên cùng tập validation tháng 02 với ứng viên. Tập này chia theo hash `subscriber_key` nên cả hai model đều chưa thấy. Ứng viên chỉ nhận alias khi PR-AUC ≥ PR-AUC champion + `--min-gain` (mặc định 0). Nếu champion hiện tại dùng `feature_version` khác thì ứng viên được nhận luôn, vì API không phục vụ được champion đó. Ứng viên luôn được đăng ký version, có tag `promotion` = `promoted`/`rejected` kèm `promotion_reason`. Khi bị từ chối, `champion_model.joblib`, `model_metadata.json` và report vẫn mô tả model đang phục vụ; khối `promotion` trong `kkbox_model_report.json` ghi điểm của cả hai model.
+2. **Log sự kiện API** (`src/kkbox/api.py`). Mỗi request `/v1/*` ghi một dòng JSON: path, status, latency_ms, model_version. Mỗi dự đoán ghi thêm xác suất, nhãn dự đoán; với lookup lịch sử còn ghi `subscriber_key`, `as_of_date` và 12 feature để sau này ghép nhãn thật và đo drift. File mặc định là `data/kkbox_logs/api_events.jsonl`, đổi bằng `KKBOX_EVENT_LOG`. Chưa có xoay vòng log; khi lưu lượng tăng thì thêm logrotate trên VM.
+3. **Giám sát** (`src/kkbox/monitor.py`, workflow `kkbox_monitor.yml` chạy mỗi giờ trên runner `kkbox`). Đọc log 24 giờ gần nhất, tính p50/p95 latency, tỷ lệ 5xx, số dự đoán theo version. So feature đã phục vụ với tháng 02 bằng PSI/tỷ lệ thiếu (dùng lại `drift.compare_feature`) khi có ít nhất 200 lookup. Job thất bại (GitHub gửi email) khi p95 > 1000 ms hoặc 5xx > 2%.
+4. **Drift kích hoạt retrain.** Khi ≥ 3 feature bị cờ drift, monitor đặt `retrain_recommended=true`. Workflow chỉ tự chạy `kkbox_full_runner.yml` khi biến repository `KKBOX_AUTO_RETRAIN=true`, và bỏ qua nếu đã có full run trong 24 giờ.
+5. **Smoke test và rollback** (`src/kkbox/rollout.py`, bước mới trong `kkbox_full_runner.yml`). Nếu gate đã nhận ứng viên: gọi reload, kiểm tra `/health` và một dự đoán manual đều trả đúng version mới. Lỗi thì trả alias về champion cũ, gắn tag `promotion=rolled_back`, reload lại và đánh dấu job thất bại. Cần secret `KKBOX_API_KEY` và `KKBOX_ADMIN_API_KEY` trong repository.
+
+Lưu ý: workflow có `schedule` chỉ chạy khi file nằm trên nhánh mặc định. Bước rollout chỉ có tác dụng khi train trên runner và API trên VM dùng chung một MLflow DB (`MLFLOW_TRACKING_URI`); nếu không, smoke test sẽ báo version không khớp và rollback trên DB của runner.
+
 Sau full run cần lưu: DVC lock/remote Azure Blob, SHA/byte của 32 file, số dòng trước/sau ETL, thời gian và cấu hình máy, metrics test tháng 03, phiên bản model, Feast online lookup, URL API/Web trên Azure, latency/đọc ghi, so sánh với local và chi phí thực tế. Không đưa Parquet nguồn hay bản ghi khách hàng vào GitHub.
 
 ## Kiểm tra mã tại máy ngày 04/11/2026

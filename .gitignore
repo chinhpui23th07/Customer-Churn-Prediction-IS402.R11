@@ -37,6 +37,7 @@ mlartifacts/
 data/kkbox_raw/
 data/kkbox_processed/
 data/kkbox_models/
+data/kkbox_logs/
 reports/kkbox_figures/
 .dvc/cache/
 .dvc_storage/
