@@ -17,6 +17,28 @@ from src.kkbox.contract import FEATURE_COLUMNS
 from src.kkbox.train import feature_matrix, load_period
 
 
+def sample_cohort(frame, sample_size: int = 30_000, seed: int = 42):
+    """Draw a deterministic stratified sample when both churn classes exist."""
+    if len(frame) <= sample_size:
+        return frame
+    labels = frame["is_churn"].to_numpy()
+    classes, counts = np.unique(labels, return_counts=True)
+    if (
+        len(classes) >= 2
+        and int(counts.min()) >= 2
+        and sample_size >= len(classes)
+        and len(frame) - sample_size >= len(classes)
+    ):
+        from sklearn.model_selection import train_test_split
+
+        subset, _ = train_test_split(
+            frame, train_size=sample_size, stratify=labels, random_state=seed
+        )
+        return subset
+    rng = np.random.default_rng(seed)
+    return frame.iloc[rng.choice(len(frame), size=sample_size, replace=False)]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--features", type=Path, required=True)
@@ -34,8 +56,7 @@ def main():
     if len(march) != 970_960:
         parser.error("Expected full March cohort")
     march = march.sort_values("subscriber_key")
-    rng = np.random.default_rng(42)
-    subset = march.iloc[rng.choice(len(march), size=30_000, replace=False)]
+    subset = sample_cohort(march, sample_size=30_000, seed=42)
     x, y = feature_matrix(subset), subset["is_churn"].to_numpy()
     model = joblib.load(args.model)
     with threadpool_limits(limits=2):
@@ -50,7 +71,7 @@ def main():
         "analysis": "champion_permutation_importance",
         "finished_at_utc": datetime.now(timezone.utc).isoformat(),
         "model_version": metadata["model_version"],
-        "model_name": metadata.get("champion", "KKBoxChurn"),
+        "model_name": metadata.get("model", metadata.get("champion", "KKBoxChurn")),
         "model_sha256": hashlib.sha256(args.model.read_bytes()).hexdigest(),
         "period": "2017-03", "population_rows": len(march), "sample_rows": len(subset),
         "sample_positive_rate": float(np.mean(y)), "seed": 42, "permutations": 5,

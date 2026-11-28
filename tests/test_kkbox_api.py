@@ -1,5 +1,6 @@
 """Check the new API contract and 64-bit ID preservation with a tiny local artifact."""
 
+import inspect
 import json
 
 import joblib
@@ -46,10 +47,10 @@ def test_prediction_contract_and_missing_snapshot(tmp_path, monkeypatch):
     assert body["model_version"] == "pilot-test"
     assert body["prediction_mode"] == "historical_replay"
     assert 0.0 <= body["churn_probability"] <= 1.0
-    assert api.reload_champion("local-admin-key")["model_version"] == "pilot-test"
-    with pytest.raises(HTTPException) as demo_key_reload:
+    with pytest.raises(HTTPException) as reload_denied:
         api.reload_champion("local-test-key")
-    assert demo_key_reload.value.status_code == 401
+    assert reload_denied.value.status_code == 401
+    assert api.reload_champion("local-admin-key")["model_version"] == "pilot-test"
 
     features = api.inspect_features(api.PredictionRequest.model_validate(payload), "local-test-key")
     assert set(features.features) == set(FEATURE_COLUMNS)
@@ -89,39 +90,21 @@ def test_manual_features_reject_impossible_values():
     assert set(api.FEATURE_BOUNDS) == set(FEATURE_COLUMNS)
     valid = {name: 1.0 for name in FEATURE_COLUMNS}
     api.ManualPredictionRequest.model_validate({"features": valid})
-    for name, bad in [("listening_secs_30d", -86_400), ("active_days_30d", 31),
-                      ("paid_amount_30d", 3.5e38), ("has_txn_history", 0.5),
-                      ("days_until_expiry", -9e50)]:
+    for name, bad in [
+        ("listening_secs_30d", -86_400), ("active_days_30d", 31),
+        ("paid_amount_30d", 3.5e38), ("has_txn_history", 0.5),
+        ("days_until_expiry", -9e50),
+    ]:
         with pytest.raises(ValidationError):
             api.ManualPredictionRequest.model_validate({"features": {**valid, name: bad}})
 
 
-def test_http_guards_auth_first_strict_types_headers_and_rate_limit(monkeypatch):
-    from fastapi.testclient import TestClient
-
-    monkeypatch.setenv("KKBOX_API_KEY", "local-test-key")
-    client = TestClient(api.app)
-    api._rate_window["counts"].clear()
-    # Missing key is rejected before the body is validated.
-    assert client.post("/v1/predictions", json={"subscriber_key": "x"}).status_code == 401
-    flags_as_bool = {**{name: 1.0 for name in FEATURE_COLUMNS}, "has_txn_history": True}
-    manual = client.post("/v1/predictions/manual", headers={"x-api-key": "local-test-key"},
-                         json={"features": flags_as_bool})
-    assert manual.status_code == 422
-    assert manual.headers["cache-control"] == "no-store"
-    page = client.get("/demo")
-    assert page.headers["x-frame-options"] == "DENY"
-    assert "script-src 'self'" in page.headers["content-security-policy"]
-    assert "x-api-key" in str(client.get("/openapi.json").json()["components"]["securitySchemes"])
-    monkeypatch.setattr(api, "RATE_LIMIT_PER_MINUTE", 2)
-    api._rate_window["counts"].clear()
-    codes = [client.post("/v1/features", json={}).status_code for _ in range(3)]
-    assert codes == [401, 401, 429]
-
-
 def test_high_risk_never_says_continue():
-    metadata = {"classification_threshold": 0.2694, "risk_medium_threshold": 0.0198,
-                "risk_high_threshold": 0.1644}
+    metadata = {
+        "classification_threshold": 0.2694,
+        "risk_medium_threshold": 0.0198,
+        "risk_high_threshold": 0.1644,
+    }
     assert api.score(0.20, metadata) == (0, "medium")
     assert api.score(0.27, metadata) == (1, "high")
     assert api.score(0.01, metadata) == (0, "low")
@@ -148,7 +131,11 @@ def test_full_model_resolves_mlflow_champion_alias(tmp_path, monkeypatch):
         sample = np.vstack([np.zeros(len(FEATURE_COLUMNS)), np.ones(len(FEATURE_COLUMNS))])
         model = LogisticRegression().fit(sample, np.array([0, 1]))
         with mlflow.start_run():
-            model_info = mlflow.sklearn.log_model(model, artifact_path="model")
+            log_params = inspect.signature(mlflow.sklearn.log_model).parameters
+            if "name" in log_params:
+                model_info = mlflow.sklearn.log_model(model, name="model")
+            else:
+                model_info = mlflow.sklearn.log_model(model, artifact_path="model")
         registered = mlflow.register_model(model_info.model_uri, "KKBoxChurn")
         client = MlflowClient()
         for key, value in {

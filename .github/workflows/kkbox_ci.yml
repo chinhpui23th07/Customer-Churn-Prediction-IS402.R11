@@ -2,22 +2,40 @@ name: KKBox Churn Contract CI
 
 on:
   push:
-    branches: ["feat/**"]
+    branches: ["feat/**", "fix/**"]
     paths:
       - ".github/workflows/kkbox_ci.yml"
+      - ".github/workflows/kkbox_full_runner.yml"
+      - ".github/workflows/kkbox_smoke_deploy_runner.yml"
+      - ".dvc/config"
       - "src/kkbox/**"
+      - "deploy/kkbox/**"
+      - "data/kkbox_feast/**"
       - "scripts/download_kkbox.py"
+      - "scripts/validate_kkbox_labels.py"
+      - "scripts/inspect_kkbox_source.py"
       - "scripts/kkbox_make_figures.py"
+      - "scripts/kkbox_plot_followup.py"
       - "scripts/kkbox_benchmark_read.py"
+      - "scripts/kkbox_benchmark_parquet.py"
+      - "scripts/kkbox_benchmark_blob.py"
+      - "scripts/kkbox_compare_models.py"
+      - "scripts/kkbox_permutation_importance.py"
+      - "scripts/kkbox_pick_demo_key.py"
       - "scripts/kkbox_latency_probe.py"
+      - "scripts/run_kkbox_tests.ps1"
       - "tests/test_kkbox_*.py"
       - "dvc.yaml"
       - "requirements-kkbox.txt"
       - "requirements-kkbox-azure.txt"
+      - "requirements-kkbox-drift.txt"
       - "docs/experiments/kkbox_parquet_manifest.json"
   pull_request:
     branches: [master, main]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   kkbox-contract:
@@ -25,6 +43,8 @@ jobs:
     env:
       PYTHONPATH: "."
       SPARK_LOCAL_IP: "127.0.0.1"
+      PYSPARK_PYTHON: python
+      PYSPARK_DRIVER_PYTHON: python
       MLFLOW_DISABLE_AGENT_HINT: "1"
     steps:
       - uses: actions/checkout@v4
@@ -39,8 +59,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements-kkbox.txt
-          python -m pip install pytest==9.2.0 httpx==0.28.1
-      - name: Validate KKBox DVC graph
-        run: dvc dag kkbox_drift_full
-      - name: Test KKBox API, source integrity, cutoff, and drift
-        run: python -m pytest tests/test_kkbox_*.py -q
+      - name: Validate all KKBox DVC stages
+        run: |
+          dvc dag kkbox_figures_full
+          dvc dag kkbox_feast_full
+          dvc dag kkbox_drift_full
+      - name: Test KKBox API, source integrity, cutoff, drift, and figures
+        run: python -m pytest tests/test_kkbox_*.py -v
