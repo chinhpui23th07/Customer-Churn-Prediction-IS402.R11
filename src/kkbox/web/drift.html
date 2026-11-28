@@ -3,87 +3,108 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Báo cáo drift KKBox</title>
-  <link rel="icon" href="/demo/assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/demo/assets/style.css">
-  <link rel="stylesheet" href="/demo/assets/drift.css">
-  <script src="/demo/assets/drift.js" defer></script>
+  <meta name="theme-color" content="#0a0b0a">
+  <title>Báo cáo drift · KKBox Churn</title>
+  <link rel="icon" href="/demo/assets/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="preload" href="/demo/assets/fonts/BeVietnamPro-Regular.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="/demo/assets/style.css?v=6">
+  <link rel="stylesheet" href="/demo/assets/drift.css?v=6">
+  <script src="/demo/assets/drift.js?v=6" defer></script>
 </head>
 <body>
-  <div class="page-shell drift-shell">
-    <header class="site-header">
+  <a class="skip-link" href="#drift-main">Bỏ qua, tới báo cáo</a>
+  <div class="app">
+    <aside class="sidebar">
       <a class="brand" href="/demo">
-        <span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-        <span><strong>SIGNAL<span>LAB</span></strong><small>KKBOX / CHURN INTELLIGENCE</small></span>
+        <img src="/demo/assets/favicon.svg?v=6" alt="" width="24" height="24">
+        <span><strong>KKBox Churn</strong><small>IS402 · MLOps</small></span>
       </a>
-      <a class="drift-link" href="/demo">Về trang dự đoán</a>
-    </header>
-    <main class="drift-main">
-      <div class="drift-heading">
-        <div>
-          <p class="drift-label">DỮ LIỆU LỊCH SỬ KKBOX</p>
-          <h1>Báo cáo drift</h1>
-          <p>So phân bố đặc trưng của hai kỳ và đối chiếu với kết quả kiểm tra mô hình.</p>
-        </div>
-        <a id="evidently-link" class="button-link" href="/demo/drift/evidently" target="_blank" rel="noopener" hidden>
-          Mở EvidentlyAI <span aria-hidden="true">↗</span>
+      <nav class="side-nav" aria-label="Điều hướng chính">
+        <a href="/demo">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 12.5 6 8.5l3 2.5 5-6"/><path d="M10.5 5H14v3.5"/></svg>Dự đoán
         </a>
-      </div>
-      <p id="drift-status" role="status">Đang tải báo cáo…</p>
+        <a href="/demo/drift" aria-current="page">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 14V9m4 5V5m4 9V7m4 7V2"/></svg>Báo cáo drift
+        </a>
+        <a href="/demo#pipeline">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.75"/><circle cx="13" cy="8" r="1.75"/><path d="M4.75 8h6.5"/><path d="M8 3v10"/></svg>Pipeline dữ liệu
+        </a>
+      </nav>
+    </aside>
+
+    <main class="main" id="drift-main">
+      <header class="page-head">
+        <div>
+          <h1>Báo cáo drift</h1>
+        </div>
+        <div class="head-actions">
+        <p id="drift-verdict" class="verdict" hidden></p>
+        <a id="evidently-link" class="btn btn-ghost" href="/demo/drift/evidently" target="_blank" rel="noopener" hidden>
+          Mở báo cáo EvidentlyAI <span aria-hidden="true">↗</span><span class="visually-hidden">(mở tab mới)</span>
+        </a>
+        </div>
+      </header>
+      <p id="drift-status" class="drift-status" role="status">Đang tải báo cáo…</p>
 
       <div id="drift-content" hidden>
-        <p id="pilot-note" class="drift-note" hidden>Đây là kết quả pilot trên mẫu dữ liệu nhỏ.</p>
-        <section class="drift-panel" aria-labelledby="overview-title">
-          <h2 id="overview-title">Tổng quan dữ liệu</h2>
+        <p id="pilot-note" class="drift-pilot" hidden>Kết quả pilot trên mẫu dữ liệu nhỏ.</p>
+
+        <section class="block first" aria-labelledby="overview-title">
+          <div class="block-head"><h2 id="overview-title">Tổng quan dữ liệu</h2></div>
           <dl class="drift-stats">
             <div><dt>Kỳ tham chiếu</dt><dd id="reference-period"></dd><small id="reference-rows"></small></div>
             <div><dt>Kỳ đem so</dt><dd id="current-period"></dd><small id="current-rows"></small></div>
             <div><dt>Đặc trưng được đánh dấu</dt><dd id="flagged-count"></dd><small id="feature-version"></small></div>
           </dl>
-          <p class="drift-note">KKBox đánh dấu khi PSI ≥ 0,20 hoặc tỷ lệ thiếu chênh từ 5 điểm phần trăm. Báo cáo EvidentlyAI dùng phép PSI riêng để đối chiếu.</p>
-          <div class="drift-table-wrap">
-            <table class="drift-table">
-              <thead><tr><th scope="col">Đặc trưng</th><th scope="col">PSI</th><th scope="col">Tỷ lệ thiếu kỳ mốc</th><th scope="col">Tỷ lệ thiếu kỳ đem so</th><th scope="col">Trạng thái</th></tr></thead>
+          <div class="table-wrap">
+            <table class="data-table drift-table">
+              <thead><tr><th scope="col">Đặc trưng</th><th scope="col">PSI</th><th scope="col" class="num">Thiếu, kỳ mốc</th><th scope="col" class="num">Thiếu, kỳ đem so</th><th scope="col">Trạng thái</th></tr></thead>
               <tbody id="feature-rows"></tbody>
             </table>
+            <p class="table-legend">Vạch dọc: ngưỡng PSI 0,20</p>
           </div>
         </section>
 
-        <section class="drift-panel" aria-labelledby="distribution-title">
-          <div class="drift-panel-heading">
-            <h2 id="distribution-title">Phân bố từng đặc trưng</h2>
-            <label for="feature-choice">Đặc trưng
-              <select id="feature-choice">
-                <option value="txn_count_30d">Số giao dịch 30 ngày</option>
-                <option value="paid_amount_30d">Số tiền thanh toán 30 ngày</option>
-              </select>
-            </label>
+        <section class="block" aria-labelledby="distribution-title">
+          <div class="panel">
+            <div class="panel-bar">
+              <h2 id="distribution-title">Phân bố từng đặc trưng <span id="distribution-psi" class="psi-chip"></span></h2>
+              <label class="inline-select" for="feature-choice"><span class="visually-hidden">Đặc trưng</span>
+                <select id="feature-choice">
+                  <option value="txn_count_30d">Số giao dịch 30 ngày</option>
+                  <option value="paid_amount_30d">Số tiền thanh toán 30 ngày</option>
+                </select>
+              </label>
+            </div>
+            <div class="panel-body">
+              <div class="chart-head">
+                                <ul class="drift-legend" aria-label="Chú giải biểu đồ">
+                  <li><span class="legend-reference"></span><span id="chart-reference"></span></li>
+                  <li><span class="legend-current"></span><span id="chart-current"></span></li>
+                </ul>
+              </div>
+              <ol class="drift-distribution" id="distribution-rows" aria-live="polite"></ol>
+            </div>
           </div>
-          <p class="drift-note">Tỷ lệ trên các snapshot có giá trị. Hai kỳ dùng chung các khoảng giá trị.</p>
-          <ul class="drift-legend" aria-label="Chú giải biểu đồ">
-            <li><span class="legend-reference"></span><span id="chart-reference"></span></li>
-            <li><span class="legend-current"></span><span id="chart-current"></span></li>
-          </ul>
-          <ol class="drift-distribution" id="distribution-rows" aria-live="polite"></ol>
         </section>
 
-        <section class="drift-panel" aria-labelledby="evaluation-title">
-          <h2 id="evaluation-title">Kết quả kiểm tra mô hình</h2>
-          <p id="evaluation-scope" class="drift-note"></p>
+        <section class="block" aria-labelledby="evaluation-title">
+          <div class="block-head"><h2 id="evaluation-title">Kết quả kiểm tra mô hình</h2><p id="evaluation-scope" class="mono-line"></p></div>
           <dl class="drift-stats">
-            <div><dt>Precision</dt><dd id="precision"></dd><small>Tỷ lệ cảnh báo đúng</small></div>
-            <div><dt>Recall</dt><dd id="recall"></dd><small>Tỷ lệ phát hiện ca rời bỏ</small></div>
-            <div><dt>Ngưỡng phân loại</dt><dd id="model-threshold"></dd></div>
+            <div><dt>Precision</dt><dd id="precision"></dd><span class="stat-bar" aria-hidden="true"><i id="precision-bar"></i></span></div>
+            <div><dt>Recall</dt><dd id="recall"></dd><span class="stat-bar" aria-hidden="true"><i id="recall-bar"></i></span></div>
+            <div><dt>Ngưỡng phân loại</dt><dd id="model-threshold"></dd><span class="stat-bar" aria-hidden="true"><i id="threshold-bar"></i></span></div>
           </dl>
-          <div class="drift-table-wrap">
-            <table class="drift-table">
-              <caption>Ma trận nhầm lẫn theo nhãn thực tế</caption>
-              <thead><tr><th scope="col">Nhãn thực tế</th><th scope="col">Dự đoán tiếp tục</th><th scope="col">Dự đoán rời bỏ</th></tr></thead>
+          <div class="table-wrap">
+            <table class="data-table confusion">
+              <caption>Ma trận nhầm lẫn</caption>
+              <thead><tr><th scope="col">Nhãn thực tế</th><th scope="col" class="num">Dự đoán tiếp tục</th><th scope="col" class="num">Dự đoán rời bỏ</th></tr></thead>
               <tbody id="confusion-rows"></tbody>
             </table>
           </div>
         </section>
       </div>
+      <footer class="foot"><span>KKBox Churn · IS402 · dữ liệu lịch sử 2017</span></footer>
     </main>
   </div>
 </body>

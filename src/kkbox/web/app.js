@@ -4,7 +4,7 @@ const submitButton = document.getElementById('submit-button');
 const statusBox = document.getElementById('system-status');
 const statusText = document.getElementById('system-status-text');
 const resultState = document.getElementById('result-state');
-const riskLabels = {low: 'RỦI RO THẤP', medium: 'RỦI RO TRUNG BÌNH', high: 'RỦI RO CAO'};
+const riskLabels = {low: 'Rủi ro thấp', medium: 'Rủi ro trung bình', high: 'Rủi ro cao'};
 const maxUint64 = 18446744073709551615n;
 const featureLabels = {
   txn_count_30d: 'Số giao dịch 30 ngày', paid_amount_30d: 'Số tiền thanh toán 30 ngày',
@@ -29,10 +29,57 @@ for (const name of featureNames) {
   input.id = label.htmlFor;
   input.type = 'number';
   input.step = 'any';
-  input.placeholder = name;
+  input.placeholder = '—';
+  input.title = name;
   field.append(label, input);
   document.getElementById('manual-fields').append(field);
 }
+
+// Visual layer: gauge ticks and the panel spotlight. Rests under reduced motion.
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let gaugeFrame = 0;
+document.querySelectorAll('.gauge-ticks').forEach(svg => {
+  const ticks = 40;
+  for (let i = 0; i <= ticks; i++) {
+    const angle = Math.PI * (1 - i / ticks);
+    const inner = i % 5 === 0 ? 80 : 86;
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', (120 + inner * Math.cos(angle)).toFixed(2));
+    line.setAttribute('y1', (118 - inner * Math.sin(angle)).toFixed(2));
+    line.setAttribute('x2', (120 + 100 * Math.cos(angle)).toFixed(2));
+    line.setAttribute('y2', (118 - 100 * Math.sin(angle)).toFixed(2));
+    line.style.setProperty('--i', i);
+    svg.append(line);
+  }
+});
+
+function animateGauge(percent, risk) {
+  const gauge = document.getElementById('score-ring');
+  const ticks = gauge.querySelectorAll('line');
+  const value = document.getElementById('score-value');
+  const final = percent.toFixed(1) + '%';
+  const target = percent / 100 * (ticks.length - 1);
+  const duration = reduceMotion ? 0 : 900;
+  const start = performance.now();
+  gauge.dataset.risk = risk;
+  cancelAnimationFrame(gaugeFrame);
+  const step = now => {
+    const t = duration ? Math.min(1, (now - start) / duration) : 1;
+    const eased = 1 - Math.pow(1 - t, 3);
+    ticks.forEach((tick, i) => tick.classList.toggle('on', percent > 0 && i <= target * eased));
+    value.textContent = t < 1 ? (percent * eased).toFixed(1) + '%' : final;
+    if (t < 1) gaugeFrame = requestAnimationFrame(step);
+  };
+  gaugeFrame = requestAnimationFrame(step);
+}
+
+
+
+document.querySelectorAll('.panel').forEach(panel => panel.addEventListener('pointermove', event => {
+  const box = panel.getBoundingClientRect();
+  panel.style.setProperty('--mx', event.clientX - box.left + 'px');
+  panel.style.setProperty('--my', event.clientY - box.top + 'px');
+}));
 
 document.querySelectorAll('.mode-tabs [role="tab"]').forEach(tab => tab.addEventListener('click', () => {
   for (const [mode, panel] of Object.entries(modes)) panel.hidden = mode !== tab.dataset.mode;
@@ -50,7 +97,7 @@ function showError(message) {
   // Never leave the previous customer's result next to a new error.
   document.getElementById('result-data').hidden = featureOutput.hidden = batchOutput.hidden = true;
   document.getElementById('result-empty').hidden = false;
-  resultState.textContent = 'CẦN KIỂM TRA INPUT';
+  resultState.textContent = 'Cần kiểm tra đầu vào';
   resultState.classList.remove('active');
 }
 
@@ -84,6 +131,12 @@ function renderResult(data) {
   document.getElementById('score-ring').style.setProperty('--score', percent + '%');
   document.getElementById('score-value').textContent = percent.toFixed(1) + '%';
   document.getElementById('meter-fill').style.width = percent + '%';
+  animateGauge(percent, data.risk_level);
+  const pin = document.getElementById('hero-pin');
+  pin.dataset.risk = data.risk_level;
+  pin.style.setProperty('--at', percent);
+  pin.hidden = false;
+  document.getElementById('hero-pin-label').textContent = 'Dự đoán gần nhất: ' + percent.toFixed(1) + '%';
   document.getElementById('prediction-label').textContent = data.prediction === 1 ? 'Có nguy cơ rời bỏ' : 'Dự đoán tiếp tục';
   const badge = document.getElementById('risk-badge');
   badge.className = 'risk-badge ' + data.risk_level;
@@ -93,9 +146,9 @@ function renderResult(data) {
   document.getElementById('result-feature').textContent = String(data.feature_version);
   document.getElementById('result-mode').textContent = data.prediction_mode === 'manual_scenario' ? 'Nhập feature' : 'Phát lại lịch sử';
   document.getElementById('result-disclaimer').textContent = data.prediction_mode === 'manual_scenario'
-    ? 'Kịch bản nhập tay có thể thiếu feature và không đại diện cho một khách hàng thật trong dataset.'
-    : 'Xác suất của mô hình tại cutoff đã chọn; không phải nhãn churn thật hoặc cam kết khách hàng sẽ rời bỏ.';
-  resultState.textContent = 'DỰ ĐOÁN HOÀN TẤT';
+    ? 'Kịch bản giả định, không phải khách hàng thật.'
+    : 'Xác suất của mô hình, không phải nhãn churn thật.';
+  resultState.textContent = 'Đã có kết quả';
   resultState.classList.add('active');
 }
 
@@ -138,11 +191,11 @@ async function checkHealth() {
     statusBox.classList.toggle('ready', data.status === 'ready');
     statusBox.classList.toggle('degraded', data.status !== 'ready');
     statusText.textContent = data.status === 'ready'
-      ? (data.mode === 'pilot' ? 'PILOT' : 'FULL') + ' · MODEL ' + data.model_version
-      : 'MODEL CHƯA SẴN SÀNG';
+      ? (data.mode === 'pilot' ? 'Pilot' : 'Full') + ' · ' + data.model_version
+      : 'Mô hình chưa sẵn sàng';
   } catch {
     statusBox.classList.add('degraded');
-    statusText.textContent = 'KHÔNG KẾT NỐI API';
+    statusText.textContent = 'Không kết nối được API';
   }
 }
 
@@ -157,14 +210,14 @@ form.addEventListener('submit', async (event) => {
   if (!apiKey) return showError('Hãy nhập mã truy cập demo.');
   submitButton.disabled = true;
   submitButton.firstElementChild.textContent = 'Đang tính toán...';
-  resultState.textContent = 'ĐANG TRUY VẤN API';
+  resultState.textContent = 'Đang gọi API';
   resultState.classList.remove('active');
   try {
     const payload = {subscriber_key, as_of_date};
     const features = await postJson('/v1/features', payload, apiKey);
     const prediction = await postJson('/v1/predictions', payload, apiKey);
     renderResult(prediction);
-    addDataTable(featureOutput, Object.entries(features.features).map(([name, value]) => [featureLabels[name], value]), ['Feature từ Feast', 'Giá trị']);
+    addDataTable(featureOutput, Object.entries(features.features).map(([name, value]) => [featureLabels[name], value]), ['Đặc trưng từ Feast', 'Giá trị']);
     featureOutput.prepend(Object.assign(document.createElement('p'), {textContent: `Đã tra ${featureNames.length} feature · thiếu ${features.missing_count} giá trị` }));
   } catch (error) {
     showError(error.name === 'AbortError' ? 'API phản hồi quá lâu. Hãy thử lại.' : error.message || 'Không thể kết nối API.');
@@ -228,9 +281,32 @@ document.getElementById('batch-form').addEventListener('submit', async event => 
       item.result ? (item.result.prediction === 1 ? 'Rời bỏ' : 'Tiếp tục') : item.error,
       item.result?.model_version || '—']), ['Dòng', 'Subscriber key', 'Ngày chốt', 'Xác suất', 'Kết quả', 'Model']);
     batchOutput.prepend(Object.assign(document.createElement('p'), {textContent: `Tổng ${data.total} · thành công ${data.succeeded} · thiếu snapshot ${data.failed}`}));
-    resultState.textContent = 'BATCH HOÀN TẤT'; resultState.classList.add('active');
+    resultState.textContent = 'Đã xong lô CSV'; resultState.classList.add('active');
   } catch (error) { showError(error.message || 'Không thể xử lý CSV.'); }
   finally { button.disabled = false; }
 });
 
+// Hero card: the latest evaluation from the drift artefact. The card keeps its dashes if it is missing.
+async function loadModelCard() {
+  try {
+    const response = await fetch('/demo/drift/data', {cache: 'no-store'});
+    if (!response.ok) return;
+    const report = await response.json();
+    const evaluation = report.evaluation;
+    const share = new Intl.NumberFormat('vi-VN', {style: 'percent', maximumFractionDigits: 1});
+    const set = (id, value) => { document.getElementById(id).textContent = value; };
+    set('hero-recall', share.format(evaluation.recall));
+    set('hero-precision', share.format(evaluation.precision));
+    set('hero-rows', new Intl.NumberFormat('vi-VN').format(evaluation.test_rows));
+    set('hero-drift', report.flagged_features.length + '/' + Object.keys(report.features).length);
+    set('hero-scope', 'test ' + evaluation.period.split('-').reverse().join('/'));
+    const mark = document.getElementById('hero-threshold-mark');
+    mark.style.setProperty('--at', evaluation.threshold * 100);
+    mark.hidden = false;
+    set('hero-threshold-label', 'Ngưỡng ' + new Intl.NumberFormat('vi-VN').format(evaluation.threshold));
+    document.getElementById('hero-threshold-label').style.setProperty('--at', evaluation.threshold * 100);
+  } catch { /* the card stays on its placeholders */ }
+}
+
 checkHealth();
+loadModelCard();
