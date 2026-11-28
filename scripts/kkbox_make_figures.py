@@ -11,12 +11,24 @@ import json
 from pathlib import Path
 from xml.sax.saxutils import escape
 
+MODEL_LABELS = {
+    "logistic_regression": "Logistic Regression",
+    "xgboost": "XGBoost",
+    "lightgbm": "LightGBM",
+    "catboost": "CatBoost",
+    "tabm_mini": "TabM-mini",
+}
+
+
+def format_model_name(name: str) -> str:
+    return MODEL_LABELS.get(name, name.replace("_", " ").title())
+
 
 def read_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def text(x: int, y: int, value: object, size: int = 16, color: str = "#eaf3fb",
+def text(x: float, y: float, value: object, size: int = 16, color: str = "#eaf3fb",
          weight: int = 400, anchor: str = "start") -> str:
     return (
         f'<text x="{x}" y="{y}" fill="{color}" font-size="{size}" '
@@ -37,14 +49,14 @@ def svg(width: int, height: int, parts: list[str], title: str, pilot: bool) -> s
             rect(0, 0, width, height, "#0d1829"), *parts]
     if pilot:
         body += [rect(0, height - 42, width, 42, "#744239"),
-                 text(20, height - 15, "PILOT / INCOMPLETE SOURCE — NOT FINAL EVIDENCE",
+                 text(20, height - 15, "PILOT / INCOMPLETE SOURCE - NOT FINAL EVIDENCE",
                       14, "#fff2df", 700)]
     return "\n".join([*body, "</svg>", ""])
 
 
 def figure_model(report: dict, pilot: bool) -> str:
     parts = [text(40, 55, "SO SÁNH MODEL / VALIDATION THÁNG 02", 20, weight=700),
-             text(40, 83, "PR-AUC · chọn model trước khi xem final test tháng 03", 13, "#9ab4c5")]
+             text(40, 83, "PR-AUC - chọn model trước khi xem final test tháng 03", 13, "#9ab4c5")]
     candidates = sorted(report["candidate_validation"].items(),
                         key=lambda item: item[1]["pr_auc"], reverse=True)
     if not candidates:
@@ -53,16 +65,18 @@ def figure_model(report: dict, pilot: bool) -> str:
         score = float(values["pr_auc"])
         if not 0 <= score <= 1:
             raise ValueError("Invalid PR-AUC")
-        y = 135 + index * 104
-        parts += [text(40, y, name.replace("_", " ").title(), 16, weight=600),
+        y = 135 + index * 96
+        parts += [text(40, y, format_model_name(name), 16, weight=600),
                   rect(40, y + 16, 610, 23, "#25394d", 7),
                   rect(40, y + 16, max(3, score * 610), 23,
-                       "#7ee0c7" if name == report["model"] else "#6788d8", 7),
+                       "#7ee0c7" if name == report["model"] else "#3b82f6", 7),
                   text(665, y + 35, f"{score:.4f}", 18, "#eaf3fb", 700)]
-    parts += [text(40, 387, "CHAMPION", 12, "#8ddfca", 700),
-              text(40, 416, report["model"].replace("_", " ").title(), 22, weight=700),
-              text(40, 455, f'Model version: {report["model_version"]}', 12, "#9ab4c5")]
-    return svg(760, 510, parts, "KKBox validation model comparison", pilot)
+    champion_y = 135 + len(candidates) * 96 + 24
+    parts += [text(40, champion_y, "CHAMPION", 12, "#8ddfca", 700),
+              text(40, champion_y + 29, format_model_name(report["model"]), 22, weight=700),
+              text(40, champion_y + 64, f'Model version: {report["model_version"]}', 12, "#9ab4c5")]
+    height = champion_y + 104 + (46 if pilot else 0)
+    return svg(760, height, parts, "KKBox validation model comparison", pilot)
 
 
 def figure_confusion(report: dict, pilot: bool) -> str:
@@ -70,7 +84,7 @@ def figure_confusion(report: dict, pilot: bool) -> str:
     if len(matrix) != 2 or any(len(row) != 2 for row in matrix):
         raise ValueError("Confusion matrix must be 2x2")
     parts = [text(40, 55, "FINAL TEST / THÁNG 03", 20, weight=700),
-             text(40, 83, "Confusion matrix · hàng: nhãn thật · cột: dự đoán", 13, "#9ab4c5"),
+             text(40, 83, "Confusion matrix - hàng: nhãn thật - cột: dự đoán", 13, "#9ab4c5"),
              text(262, 130, "DỰ ĐOÁN 0", 12, "#9ab4c5", 700, "middle"),
              text(500, 130, "DỰ ĐOÁN 1", 12, "#9ab4c5", 700, "middle")]
     for row in range(2):
@@ -86,33 +100,46 @@ def figure_confusion(report: dict, pilot: bool) -> str:
     parts += [text(40, 480, f'PR-AUC: {float(report["test"]["pr_auc"]):.4f}', 16, "#8ddfca", 700),
               text(285, 480, f'ROC-AUC: {float(report["test"]["roc_auc"]):.4f}', 16, "#9db5ec", 700),
               text(40, 515, f'Test rows: {int(report["test_rows"]):,}', 12, "#9ab4c5")]
-    return svg(760, 565, parts, "KKBox final test confusion matrix", pilot)
+    height = 565 + (42 if pilot else 0)
+    return svg(760, height, parts, "KKBox final test confusion matrix", pilot)
 
 
 def figure_drift(report: dict, pilot: bool) -> str:
-    features = sorted(report["features"].items(),
-                      key=lambda item: float(item[1]["psi"]), reverse=True)
-    height = 150 + max(1, len(features)) * 42 + 70
-    parts = [text(40, 52, "DRIFT / THÁNG 02 → THÁNG 03", 20, weight=700),
-             text(40, 80, "Population Stability Index · ngưỡng cờ 0,20", 13, "#9ab4c5")]
+    features = sorted(
+        report["features"].items(),
+        key=lambda item: -1.0 if item[1].get("psi") is None else float(item[1]["psi"]),
+        reverse=True,
+    )
+    height = 150 + max(1, len(features)) * 42 + 80 + (42 if pilot else 0)
+    parts = [text(40, 52, "DRIFT / THÁNG 02 -> THÁNG 03", 20, weight=700),
+             text(40, 80, "Population Stability Index - ngưỡng cờ 0.20", 13, "#9ab4c5")]
     for index, (name, values) in enumerate(features):
-        score = float(values["psi"])
-        if score < 0:
-            raise ValueError("Negative PSI")
+        raw_psi = values.get("psi")
         y = 126 + index * 42
         parts += [text(40, y + 16, name, 12, "#c7d9e6"),
-                  rect(280, y, 350, 22, "#25394d", 5),
-                  rect(280, y, min(score / .5, 1) * 350, 22,
-                       "#f4a882" if values["drift_flag"] else "#79dac4", 5),
-                  text(650, y + 17, f"{score:.3f}", 13, weight=700)]
-    parts += [text(40, height - 65, f'Flagged features: {len(report["flagged_features"])}',
-                   14, "#9ab4c5", 700)]
+                  rect(280, y, 350, 22, "#25394d", 5)]
+        if raw_psi is None:
+            parts.append(text(645, y + 17, "N/A", 13, "#9ab4c5", 700))
+        else:
+            score = float(raw_psi)
+            if score < 0:
+                raise ValueError("Negative PSI")
+            overflow = score > 0.50
+            label = f"{score:.3f} >" if overflow else f"{score:.3f}"
+            parts += [
+                rect(280, y, min(score / 0.5, 1.0) * 350, 22,
+                     "#f4a882" if values.get("drift_flag") else "#79dac4", 5),
+                text(645, y + 17, label, 13, "#f4a882" if overflow else "#eaf3fb", 700),
+            ]
+    footer_y = height - (68 if pilot else 32)
+    parts.append(text(40, footer_y, f'Flagged features: {len(report["flagged_features"])}',
+                      14, "#9ab4c5", 700))
     return svg(760, height, parts, "KKBox historical feature drift", pilot)
 
 
 def figure_pr_curve(report: dict, pilot: bool) -> str:
     curve = report.get("test_pr_curve")
-    parts = [text(40, 55, "PRECISION–RECALL / FINAL TEST THÁNG 03", 20, weight=700),
+    parts = [text(40, 55, "PRECISION-RECALL / FINAL TEST THÁNG 03", 20, weight=700),
              text(40, 83, "Đường hiển thị lấy mẫu tối đa 201 điểm; PR-AUC tính từ toàn bộ dự đoán",
                   12, "#9ab4c5")]
     if curve is None:
@@ -128,16 +155,22 @@ def figure_pr_curve(report: dict, pilot: bool) -> str:
         raise ValueError("PR curve value out of range")
     left, top, size = 95, 115, 335
     baseline = float(report["test"]["positive_rate"])
-    parts += [rect(left, top, size, size, "#14273c", 8, "#47667d"),
-              f'<line x1="{left}" y1="{top + (1-baseline)*size:.1f}" '
-              f'x2="{left+size}" y2="{top + (1-baseline)*size:.1f}" '
-              'stroke="#e5ae82" stroke-width="2" stroke-dasharray="6 6"/>',
-              text(left, top + size + 28, "0", 11, "#9ab4c5"),
-              text(left + size, top + size + 28, "1", 11, "#9ab4c5", anchor="end"),
-              text(left + size / 2, top + size + 42, "RECALL", 12, "#9ab4c5", 700, "middle"),
-              text(left - 30, top + 10, "1", 11, "#9ab4c5"),
-              text(left - 30, top + size, "0", 11, "#9ab4c5")]
-    points = " ".join(f"{left + float(r)*size:.1f},{top + (1-float(p))*size:.1f}"
+    y_mid = top + size / 2
+    parts += [
+        rect(left, top, size, size, "#14273c", 8, "#47667d"),
+        f'<line x1="{left}" y1="{top + (1 - baseline) * size:.1f}" '
+        f'x2="{left + size}" y2="{top + (1 - baseline) * size:.1f}" '
+        'stroke="#e5ae82" stroke-width="2" stroke-dasharray="6 6"/>',
+        text(left, top + size + 28, "0", 11, "#9ab4c5"),
+        text(left + size, top + size + 28, "1", 11, "#9ab4c5", anchor="end"),
+        text(left + size / 2, top + size + 42, "RECALL", 12, "#9ab4c5", 700, "middle"),
+        text(left - 24, top + 10, "1", 11, "#9ab4c5", anchor="end"),
+        text(left - 24, top + size, "0", 11, "#9ab4c5", anchor="end"),
+        f'<text x="34" y="{y_mid:.1f}" fill="#9ab4c5" font-size="12" font-weight="700" '
+        f'text-anchor="middle" transform="rotate(-90 34 {y_mid:.1f})" '
+        'font-family="Segoe UI,Arial,sans-serif">PRECISION</text>',
+    ]
+    points = " ".join(f"{left + float(r) * size:.1f},{top + (1 - float(p)) * size:.1f}"
                       for r, p in zip(recalls, precisions))
     parts.append(f'<polyline points="{points}" fill="none" stroke="#81e3c9" '
                  'stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>')
@@ -145,15 +178,17 @@ def figure_pr_curve(report: dict, pilot: bool) -> str:
               text(485, 225, f'{float(report["test"]["pr_auc"]):.4f}', 28, "#8de7ce", 750),
               text(485, 290, "TỶ LỆ CHURN NỀN", 12, "#9ab4c5", 700),
               text(485, 325, f"{baseline:.2%}", 24, "#e5ae82", 700)]
-    return svg(760, 525, parts, "KKBox precision recall curve", pilot)
+    height = 525 + (42 if pilot else 0)
+    return svg(760, height, parts, "KKBox precision recall curve", pilot)
 
 
 def validate(audit: dict, model: dict, drift: dict, allow_pilot: bool) -> bool:
     model_mode = model.get("mode")
-    expected_data_mode = {"pilot": "pilot", "full": "full_cohort"}.get(model_mode)
-    if expected_data_mode is None:
+    expected_audit_status = {"pilot": "pilot", "full": "full_cohort"}.get(model_mode)
+    allowed_drift_modes = {"pilot": {"pilot"}, "full": {"full", "full_cohort"}}.get(model_mode)
+    if expected_audit_status is None or allowed_drift_modes is None:
         raise ValueError("Unknown report mode")
-    if drift.get("mode") != expected_data_mode or audit.get("status") != expected_data_mode:
+    if drift.get("mode") not in allowed_drift_modes or audit.get("status") != expected_audit_status:
         raise ValueError("Model, ETL and drift modes differ")
     pilot = model_mode == "pilot"
     if pilot and not allow_pilot:
@@ -190,7 +225,7 @@ def main() -> None:
     for name, content in figures.items():
         (args.output_dir / name).write_text(content, encoding="utf-8")
     print(json.dumps({"mode": model["mode"], "figures": [str(args.output_dir / name)
-                                                      for name in figures]}, indent=2))
+                                                          for name in figures]}, indent=2))
 
 
 if __name__ == "__main__":

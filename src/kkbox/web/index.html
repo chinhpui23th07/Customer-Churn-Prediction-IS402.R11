@@ -9,6 +9,7 @@
   <link rel="icon" href="/demo/assets/favicon.svg?v=6" type="image/svg+xml">
   <link rel="preload" href="/demo/assets/fonts/BeVietnamPro-Regular.woff" as="font" type="font/woff" crossorigin>
   <link rel="stylesheet" href="/demo/assets/style.css?v=7">
+  <script src="/demo/assets/validators.js?v=7" defer></script>
   <script src="/demo/assets/app.js?v=7" defer></script>
 </head>
 <body>
@@ -70,14 +71,14 @@
           <div class="panel-bar">
             <h2>Đầu vào</h2>
             <div class="mode-tabs" role="tablist" aria-label="Chế độ dự đoán">
-              <button type="button" role="tab" aria-selected="true" data-mode="lookup">Tra Feast</button>
-              <button type="button" role="tab" aria-selected="false" data-mode="manual">Nhập tay</button>
-              <button type="button" role="tab" aria-selected="false" data-mode="batch">CSV</button>
+              <button type="button" id="tab-lookup" role="tab" aria-selected="true" aria-controls="prediction-form" data-mode="lookup">Tra Feast</button>
+              <button type="button" id="tab-manual" role="tab" aria-selected="false" aria-controls="manual-form" data-mode="manual">Nhập tay</button>
+              <button type="button" id="tab-batch" role="tab" aria-selected="false" aria-controls="batch-form" data-mode="batch">CSV</button>
             </div>
           </div>
           <div class="panel-body">
             <div class="field"><label for="api-key">Mã truy cập demo</label><input id="api-key" name="api_key" type="password" required autocomplete="off" placeholder="API key do nhóm cấp"></div>
-            <form id="prediction-form" class="mode-form" novalidate>
+            <form id="prediction-form" class="mode-form" role="tabpanel" aria-labelledby="tab-lookup" novalidate>
               <div class="field-row">
                 <div class="field"><label for="subscriber-key">Subscriber key</label><input id="subscriber-key" name="subscriber_key" type="text" inputmode="numeric" pattern="0|[1-9][0-9]*" maxlength="20" required autocomplete="off" spellcheck="false" placeholder="1234567890"></div>
                 <div class="field"><label for="as-of-date">Ngày chốt</label><select id="as-of-date" name="as_of_date"><option value="2017-02-28">28/02/2017</option><option value="2017-01-31">31/01/2017</option></select></div>
@@ -86,25 +87,25 @@
                 <button id="submit-button" class="btn btn-primary submit-button" type="submit"><span>Chạy dự đoán</span></button>
               </div>
             </form>
-            <form id="manual-form" class="mode-form" hidden novalidate>
+            <form id="manual-form" class="mode-form" role="tabpanel" aria-labelledby="tab-manual" hidden novalidate>
               <p class="mode-note">Bỏ trống ô không có dữ liệu.</p>
               <div id="manual-fields" class="manual-fields"></div>
               <div class="form-actions">
-                <button class="btn btn-primary submit-button" type="submit"><span>Dự đoán kịch bản</span></button>
+                <button id="manual-submit" class="btn btn-primary submit-button" type="submit"><span>Dự đoán kịch bản</span></button>
               </div>
             </form>
-            <form id="batch-form" class="mode-form" hidden novalidate>
+            <form id="batch-form" class="mode-form" role="tabpanel" aria-labelledby="tab-batch" hidden novalidate>
               <p class="mode-note">Hai cột <code>subscriber_key,as_of_date</code>, tối đa 100 dòng.</p>
               <div class="field"><label for="batch-file">Tệp CSV</label><input id="batch-file" type="file" accept=".csv,text/csv" required></div>
               <div class="form-actions">
-                <button class="btn btn-primary submit-button" type="submit"><span>Dự đoán hàng loạt</span></button>
+                <button id="batch-submit" class="btn btn-primary submit-button" type="submit"><span>Dự đoán hàng loạt</span></button>
               </div>
             </form>
-            <p id="form-error" class="form-error" role="alert" hidden></p>
+            <p id="form-error" class="form-error" role="alert" aria-live="assertive" hidden></p>
           </div>
         </div>
 
-        <section class="panel result-panel" aria-label="Kết quả dự đoán">
+        <section id="result-panel" class="panel result-panel" aria-label="Kết quả dự đoán" aria-live="polite">
           <div class="panel-bar"><h2>Kết quả</h2><span class="result-state" id="result-state">Đang chờ dữ liệu</span></div>
           <div class="panel-body">
             <div id="result-empty" class="result-empty">
