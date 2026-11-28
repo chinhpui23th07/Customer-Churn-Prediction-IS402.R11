@@ -2,7 +2,7 @@ name: KKBox Churn Contract CI
 
 on:
   push:
-    branches: ["feat/**", "fix/**"]
+    branches: ["master", "feat/**", "fix/**"]
     paths:
       - ".github/workflows/kkbox_ci.yml"
       - ".github/workflows/kkbox_full_runner.yml"
