@@ -215,7 +215,7 @@ def main() -> None:
     if args.mode == "full":
         for period, frame in ((roles["train"], train_frame), (roles["test"], test_frame)):
             if len(frame) != windows[period]["label_rows"]:
-                raise RuntimeError(f"Full feature rows for {period} do not match its official label count")
+                raise RuntimeError(f"Full feature row counts do not match official labels ({period})")
     validation_mask = np.array([
         int.from_bytes(hashlib.blake2b(key.encode(), digest_size=8).digest(), "big") % 5 == 0
         for key in train_frame["subscriber_key"].astype(str)
