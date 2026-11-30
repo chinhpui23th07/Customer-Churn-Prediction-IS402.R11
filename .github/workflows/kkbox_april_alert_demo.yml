@@ -1,0 +1,39 @@
+name: KKBox monitor - thang 4 gia lap
+
+# Manual demo of the alert path on simulated April traffic. A red job is the expected result: GitHub emails it.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  monitor:
+    name: Drift alert (simulated April)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: ${{ github.workspace }}
+      INPUT: docs/evidence/simulated_new_period/2026-11-28/monitor_input
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install monitor dependencies
+        run: python -m pip install numpy==2.4.6 pandas==2.3.3 duckdb==2.0.0 scipy==1.17.1
+      - name: Check drift of simulated April against February
+        # The recorded events are dated 2026-11-28, so the window must reach back past the usual 24 h.
+        run: |
+          python -m src.kkbox.monitor \
+            --log "$INPUT/april_sim_events.jsonl" \
+            --features "$INPUT/features" \
+            --reference-period 2017-02 \
+            --window-hours 87600 \
+            --report kkbox_monitor_report.json
+      - name: Save monitor report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kkbox-april-sim-monitor-report
+          path: kkbox_monitor_report.json
